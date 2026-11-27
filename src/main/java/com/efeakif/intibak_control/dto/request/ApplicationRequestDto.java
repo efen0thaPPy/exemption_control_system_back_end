@@ -23,6 +23,10 @@ public class ApplicationRequestDto {
     @NotNull(message = "transferType can't be null")
     private TransferType transferType;
 
+    private Boolean isGraduated;
+
+    private Boolean isAssociated;
+
     @NotNull(message = "academic year can't ne null")
     private String academicYear;
 

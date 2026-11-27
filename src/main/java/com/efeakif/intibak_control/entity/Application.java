@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.efeakif.intibak_control.enums.ApplicationStatus;
+import com.efeakif.intibak_control.enums.AssignedGrade;
 import com.efeakif.intibak_control.enums.CourseLanguage;
 import com.efeakif.intibak_control.enums.CourseType;
 import com.efeakif.intibak_control.enums.Grade;
@@ -26,6 +27,8 @@ import jakarta.persistence.JoinTable;
 import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
+import jakarta.persistence.PrePersist;
+import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import lombok.Getter;
@@ -55,10 +58,17 @@ public class Application {
     @Enumerated(EnumType.STRING)
     private TransferType transferType;
 
+    private Boolean isGraduated;
+
+    private Boolean isAssociated;
+
     private String transcriptPdfPath;
 
     @Column(nullable = false)
     private String academicYear;
+
+    @Enumerated(EnumType.STRING)
+    private AssignedGrade assignedGrade;
 
     // @ElementCollection
     // @CollectionTable(name = "application_courses", joinColumns = @JoinColumn(name
@@ -68,6 +78,15 @@ public class Application {
     @OneToMany(mappedBy = "application", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<SelectedCourse> selectedCourses;
 
-    
+    @PrePersist
+    @PreUpdate
+    public void isPreEducValid() {
+        if (transferType == TransferType.PREVIOUS_EDUCATION) {
+
+            if (isGraduated == null || isAssociated == null) {
+                throw new IllegalStateException("when the transfer type is previous educated isGraduated or isAssociated can't be null");
+            }
+        }
+    }
 
 }

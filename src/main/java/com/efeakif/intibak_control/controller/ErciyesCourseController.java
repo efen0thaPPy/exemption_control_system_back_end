@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.efeakif.intibak_control.dto.response.ErciyesCourseResponseDto;
@@ -28,18 +29,23 @@ public class ErciyesCourseController {
     private final ErciyesCourseService erciyesCourseService;
 
     @GetMapping("/courses")
-    public ResponseEntity<List<ErciyesCourseResponseDto>> getCourses(TransferType transferType) {
-        List<ErciyesCourseResponseDto> erciyesCourses = erciyesCourseService.findByMaxAcademicYear(transferType);
+    public ResponseEntity<List<ErciyesCourseResponseDto>> getCourses(
+            @RequestParam(required = false) String academicYear,
+            @RequestParam TransferType transferType,
+            @RequestParam(required = false) Boolean isGraduated,
+            @RequestParam(required = false) Boolean isAssociated) {
+        List<ErciyesCourseResponseDto> erciyesCourses = erciyesCourseService.findByAcademicYear(transferType,
+                academicYear, isAssociated, isGraduated);
         return ResponseEntity.ok(erciyesCourses);
 
     }
 
-    @GetMapping("/academic-years")
-    public ResponseEntity<String> getMaxAcademicYear() {
-        String maxYear = erciyesCourseService.findMaxAcademicYear();
-        return ResponseEntity.ok(maxYear);
+    // @GetMapping("/academic-years")
+    // public ResponseEntity<String> getMaxAcademicYear() {
+    // String maxYear = erciyesCourseService.findMaxAcademicYear();
+    // return ResponseEntity.ok(maxYear);
 
-    }
+    // }
 
     @GetMapping("/academic-years/{academicYear}")
     public ResponseEntity<List<ErciyesCourseResponseDto>> findByAcademicYear(@PathVariable String academicYear) {
@@ -47,6 +53,11 @@ public class ErciyesCourseController {
                 .findByAcademicYear(academicYear);
         return ResponseEntity.ok(erciyesCourseResponseDtos);
 
+    }
+
+    @GetMapping("/academic-years")
+    public ResponseEntity<List<String>> getAcademicYears() {
+        return ResponseEntity.ok(erciyesCourseService.findAcademicYears());
     }
 
 }

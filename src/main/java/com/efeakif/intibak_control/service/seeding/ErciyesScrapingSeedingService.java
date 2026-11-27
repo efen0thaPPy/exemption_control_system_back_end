@@ -156,7 +156,7 @@ public class ErciyesScrapingSeedingService {
                 ErciyesWeeklyContent weeklyContent = new ErciyesWeeklyContent();
                 weeklyContent.setWeekNumber(weekNumber);
                 weeklyContent.setDescription((description));
-                weeklyContent.setCourse(course);
+                weeklyContent.getCourses().add(course);
                 course.getWeeklyContents().add(weeklyContent);
             }
         } catch (IOException ioException) {

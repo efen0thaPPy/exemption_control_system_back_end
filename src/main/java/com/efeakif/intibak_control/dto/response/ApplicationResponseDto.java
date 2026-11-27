@@ -4,6 +4,7 @@ import java.util.List;
 
 import com.efeakif.intibak_control.entity.Student;
 import com.efeakif.intibak_control.enums.ApplicationStatus;
+import com.efeakif.intibak_control.enums.AssignedGrade;
 import com.efeakif.intibak_control.enums.TransferType;
 
 import lombok.Data;
@@ -23,4 +24,5 @@ public class ApplicationResponseDto {
 
     private String academicYear;
 
+    private AssignedGrade assignedGrade;
 }

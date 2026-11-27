@@ -33,4 +33,6 @@ public class SelectedCourseResponse {
     @Enumerated(EnumType.STRING)
     private ExemptionStatus exemptionStatus;
 
+    
+
 }

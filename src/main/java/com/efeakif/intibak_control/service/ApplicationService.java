@@ -4,8 +4,10 @@ import java.io.IOException;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import javax.naming.NameNotFoundException;
@@ -32,6 +34,7 @@ import com.efeakif.intibak_control.entity.SelectedCourse;
 import com.efeakif.intibak_control.entity.Student;
 import com.efeakif.intibak_control.enums.AiModel;
 import com.efeakif.intibak_control.enums.ApplicationStatus;
+import com.efeakif.intibak_control.enums.AssignedGrade;
 import com.efeakif.intibak_control.enums.CourseType;
 import com.efeakif.intibak_control.enums.ExemptionStatus;
 import com.efeakif.intibak_control.enums.TransferType;
@@ -86,12 +89,18 @@ public class ApplicationService {
          String[] splitBySpaces = course.getSemester().split(" ");
          String[] splitByDashes = splitBySpaces[0].split("-");
          int issuedSemester = Integer.parseInt(splitByDashes[0]);
-         if (year - issuedSemester > 5 && course.getCourseType() != CourseType.COMMON_MANDATORY) {
+
+         CourseType courseType = erciyesCourseService.findCourseType(applicationRequestDto.getAcademicYear(),
+               course.getTargetCourseCode());
+
+         if (year - issuedSemester > 5 && courseType != CourseType.COMMON_MANDATORY
+               && transferType == TransferType.PREVIOUS_EDUCATION) {
             validateResponseDto.addError((String.format(
-                  "The year difference between today and the year you passed the not-common-mandatory-course (%s) in is more than 5 you cannot exempt such courses.",
+                  "The year difference between today and the year you passed the not-common-mandatory-course (%s) in is more than 5, you cannot exempt such courses.",
                   course.getCourseName())));
 
          }
+
          ErciyesCourse erciyesCourse = erciyesRepo.findByCourseCodeandMaxAcademicYear(course.getTargetCourseCode());
 
          if (erciyesCourse == null) {
@@ -99,14 +108,27 @@ public class ApplicationService {
                   String.format("Target course couldnt be found with the code %s", course.getTargetCourseCode()));
          } else {
 
+            if (transferType == TransferType.PREVIOUS_EDUCATION
+                  && Boolean.TRUE.equals(applicationRequestDto.getIsGraduated())
+                  && erciyesCourse.getCourseType() != CourseType.COMMON_MANDATORY) {
+               validateResponseDto.addError(String.format(
+                     "You can't exempt any of the non-common-mandatory courses when you are graduated from a previous education program"));
+
+            }
+
             if (course.getEcts() < erciyesCourse.getEcts()
-                  && CourseType.COMMON_MANDATORY != course.getCourseType()) {
+                  && CourseType.COMMON_MANDATORY != courseType) {
                validateResponseDto.addWarning(
                      String.format("The ects your course has is lower than of the target course %s",
                            erciyesCourse.getCourseName()));
             }
 
-            if (transferType == TransferType.VERTICAL_TRANSFER && erciyesCourse.getSemesterNumber() > 4) {
+            boolean isPreviousEd = transferType == TransferType.PREVIOUS_EDUCATION;
+            boolean isAssociated = Boolean.TRUE.equals(applicationRequestDto.getIsAssociated());
+            boolean isFirst4Semesters = transferType == TransferType.VERTICAL_TRANSFER
+                  || (isPreviousEd && Boolean.TRUE.equals(isAssociated));
+
+            if (isFirst4Semesters && erciyesCourse.getSemesterNumber() > 4) {
 
                validateResponseDto.addError(
                      String.format(
@@ -155,6 +177,11 @@ public class ApplicationService {
       application.setTransferType(transferType);
       application.setStudent(student);
       application.setAcademicYear(academicYear);
+      if (application.getTransferType() == TransferType.PREVIOUS_EDUCATION) {
+         application.setIsGraduated(applicationRequestDto.getIsGraduated());
+         application.setIsAssociated(applicationRequestDto.getIsAssociated());
+
+      }
 
       List<SelectedCourse> selectedCourses = new ArrayList<>();
 
@@ -250,6 +277,52 @@ public class ApplicationService {
    }
 
    @Transactional
+   public AssignedGrade calculateAssignedGrade(String academicYear, String trackingCode) {
+
+      Application application = applicationRepo.findByTrackingCode(trackingCode);
+
+      Set<String> courses = new HashSet<>();
+
+      for (SelectedCourse selectedCourse : application.getSelectedCourses()) {
+
+         if (selectedCourse.getCourseExemptionReport().getExemptionStatus() == ExemptionStatus.PASSED)
+            courses.add(selectedCourse.getCourseExemptionReport().getTargetCourseCode());
+
+      }
+      AssignedGrade assignedGrade;
+
+      if (courses.isEmpty()) {
+         assignedGrade = AssignedGrade.FIRST_YEAR;
+         application.setAssignedGrade(assignedGrade);
+         return assignedGrade;
+      }
+
+      List<ErciyesCourse> erciyesCourses = erciyesRepo.findByAcademicYearAndCourseCodeIn(academicYear, courses);
+
+      int sum = 0;
+      for (ErciyesCourse course : erciyesCourses) {
+         sum += (course.getPracticeHours() + course.getTheoryHours());
+
+      }
+
+      boolean isFourYear = application.getTransferType() == TransferType.VERTICAL_TRANSFER
+            || (application.getTransferType() == TransferType.PREVIOUS_EDUCATION
+                  && Boolean.TRUE.equals(application.getIsAssociated()));
+
+      if (!isFourYear && erciyesRepo.findCumSumOfHours(7, academicYear) <= sum * 2)
+         assignedGrade = AssignedGrade.FOURTH_YEAR;
+      else if (erciyesRepo.findCumSumOfHours(5, academicYear) <= sum * 2)
+         assignedGrade = AssignedGrade.THIRD_YEAR;
+      else if (erciyesRepo.findCumSumOfHours(3, academicYear) <= sum * 2)
+         assignedGrade = AssignedGrade.SECOND_YEAR;
+      else
+         assignedGrade = AssignedGrade.FIRST_YEAR;
+
+      application.setAssignedGrade(assignedGrade);
+      return assignedGrade;
+   }
+
+   @Transactional
    public SelectedCourseResponse manageCourse(String newTargetCourseCode,
          ExemptionStatus newExemptionStatus,
          String trackingCode,
@@ -263,22 +336,28 @@ public class ApplicationService {
                trackingCode));
       }
 
-      if (newTargetCourseCode != null && !newTargetCourseCode.isBlank()) {
+      Application application = applicationRepo.findByTrackingCode(trackingCode);
 
-         String academicYear = findAcademicYearByTrackingCode(trackingCode);
+      String academicYear = findAcademicYearByTrackingCode(trackingCode);
+
+      if (newTargetCourseCode != null && !newTargetCourseCode.isBlank()) {
 
          ErciyesCourse erciyesCourse = erciyesRepo.findByAcademicYearAndCourseCode(academicYear, newTargetCourseCode);
          if (erciyesCourse == null)
             throw new ResourceNotFoundException("the target course couldn't be found");
 
          selectedCourse.getCourseExemptionReport().setTargetCourseCode(newTargetCourseCode);
+
+         application.setAssignedGrade(calculateAssignedGrade(academicYear, trackingCode));
       }
 
       if (newExemptionStatus != null) {
          if (selectedCourse.getCourseExemptionReport().getExemptionStatus() == newExemptionStatus)
-            throw new DuplicateStatusException("the exemptionstatus is already the same as in the database");
+            throw new DuplicateStatusException("exemptionstatus is already the same as in the database");
 
          selectedCourse.getCourseExemptionReport().setExemptionStatus(newExemptionStatus);
+
+         application.setAssignedGrade(calculateAssignedGrade(academicYear, trackingCode));
 
       }
 
@@ -345,6 +424,7 @@ public class ApplicationService {
             .findFirst().orElseThrow(() -> new ResourceNotFoundException("course not found with the id " + courseId));
 
       application.getSelectedCourses().remove(selectedCourse);
+      calculateAssignedGrade(application.getAcademicYear(), trackingCode);
    }
 
 }
