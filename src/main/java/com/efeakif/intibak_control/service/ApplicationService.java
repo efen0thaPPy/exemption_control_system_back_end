@@ -7,6 +7,8 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -30,6 +32,7 @@ import com.efeakif.intibak_control.dto.response.SimpleApplicationResponseDto;
 import com.efeakif.intibak_control.dto.response.ValidateResponseDto;
 import com.efeakif.intibak_control.entity.Application;
 import com.efeakif.intibak_control.entity.ErciyesCourse;
+import com.efeakif.intibak_control.entity.LLMExemptionReport;
 import com.efeakif.intibak_control.entity.SelectedCourse;
 import com.efeakif.intibak_control.entity.Student;
 import com.efeakif.intibak_control.enums.AiModel;
@@ -277,27 +280,29 @@ public class ApplicationService {
    }
 
    @Transactional
-   public AssignedGrade calculateAssignedGrade(String academicYear, String trackingCode) {
+   public AssignedGrade calculateAssignedGrade(String trackingCode) {
 
       Application application = applicationRepo.findByTrackingCode(trackingCode);
 
-      Set<String> courses = new HashSet<>();
+      Set<String> courseCodes = new HashSet<>();
+
+      String academicYear = application.getAcademicYear();
 
       for (SelectedCourse selectedCourse : application.getSelectedCourses()) {
 
          if (selectedCourse.getCourseExemptionReport().getExemptionStatus() == ExemptionStatus.PASSED)
-            courses.add(selectedCourse.getCourseExemptionReport().getTargetCourseCode());
+            courseCodes.add(selectedCourse.getCourseExemptionReport().getTargetCourseCode());
 
       }
       AssignedGrade assignedGrade;
 
-      if (courses.isEmpty()) {
+      if (courseCodes.isEmpty()) {
          assignedGrade = AssignedGrade.FIRST_YEAR;
          application.setAssignedGrade(assignedGrade);
          return assignedGrade;
       }
 
-      List<ErciyesCourse> erciyesCourses = erciyesRepo.findByAcademicYearAndCourseCodeIn(academicYear, courses);
+      List<ErciyesCourse> erciyesCourses = erciyesRepo.findByAcademicYearAndCourseCodeIn(academicYear, courseCodes);
 
       int sum = 0;
       for (ErciyesCourse course : erciyesCourses) {
@@ -348,16 +353,17 @@ public class ApplicationService {
 
          selectedCourse.getCourseExemptionReport().setTargetCourseCode(newTargetCourseCode);
 
-         application.setAssignedGrade(calculateAssignedGrade(academicYear, trackingCode));
+         application.setAssignedGrade(calculateAssignedGrade(trackingCode));
       }
 
-      if (newExemptionStatus != null) {
+      if (newExemptionStatus != null && selectedCourse.getCourseExemptionReport().getTargetCourseCode() != null
+            && !selectedCourse.getCourseExemptionReport().getTargetCourseCode().isBlank()) {
          if (selectedCourse.getCourseExemptionReport().getExemptionStatus() == newExemptionStatus)
             throw new DuplicateStatusException("exemptionstatus is already the same as in the database");
 
          selectedCourse.getCourseExemptionReport().setExemptionStatus(newExemptionStatus);
 
-         application.setAssignedGrade(calculateAssignedGrade(academicYear, trackingCode));
+         application.setAssignedGrade(calculateAssignedGrade(trackingCode));
 
       }
 
@@ -371,7 +377,7 @@ public class ApplicationService {
          MultipartFile coursePdfFile) {
 
       String pdfPath = fileStorageService.saveFile(coursePdfFile, trackingCode,
-            selectedCourseRequestDto.getCourseCode());
+            selectedCourseRequestDto.getCourseCode().replaceAll("[^a-zA-Z0-9.-]", "_"));
 
       SelectedCourse selectedCourse = applicationMapper.toSelectedCourseEntity(selectedCourseRequestDto, pdfPath);
 
@@ -385,20 +391,30 @@ public class ApplicationService {
    }
 
    @Transactional
-   public ApplicationResponseDto manageApplicationStatus(ApplicationStatus applicationStatus, String trackingCode) {
+   public ApplicationResponseDto manageApplication(ApplicationStatus applicationStatus,
+         String trackingCode) {
 
       Application application = getApplicationEntity(trackingCode);
 
-      if (application.getApplicationStatus() == applicationStatus)
-         throw new DuplicateStatusException("application status is already same as in the database");
+      if (application == null) {
+         throw new ResourceNotFoundException("there is no application with the tracking code " + trackingCode);
+      }
 
-      List<SelectedCourse> selectedCourses = application.getSelectedCourses().stream()
-            .filter(x -> x.getCourseExemptionReport().getExemptionStatus() == ExemptionStatus.PENDING).toList();
+      if (applicationStatus != null) {
 
-      if (!selectedCourses.isEmpty())
-         throw new UnfilledStatusException("there are still pending status on the courses");
+         if (application.getApplicationStatus() == applicationStatus)
+            throw new DuplicateStatusException("application status is already same as in the database");
 
-      application.setApplicationStatus(applicationStatus);
+         List<SelectedCourse> selectedCourses = application.getSelectedCourses().stream()
+               .filter(x -> x.getCourseExemptionReport().getExemptionStatus() == ExemptionStatus.PENDING)
+               .toList();
+
+         if (!selectedCourses.isEmpty())
+            throw new UnfilledStatusException("there are still pending status on the courses");
+
+         application.setApplicationStatus(applicationStatus);
+
+      }
 
       return applicationMapper.toApplicationResponseDto(application);
    }
@@ -424,7 +440,143 @@ public class ApplicationService {
             .findFirst().orElseThrow(() -> new ResourceNotFoundException("course not found with the id " + courseId));
 
       application.getSelectedCourses().remove(selectedCourse);
-      calculateAssignedGrade(application.getAcademicYear(), trackingCode);
+      calculateAssignedGrade(trackingCode);
+   }
+
+   @Transactional
+   public ApplicationResponseDto manageAcademicYear(String newAcademicYear, String trackingCode) {
+
+      Application application = applicationRepo.findByTrackingCode(trackingCode);
+
+      if (application == null) {
+         throw new ResourceNotFoundException("application with " + trackingCode + " doesnt exist");
+      }
+
+      if (application.getApplicationStatus().equals(ApplicationStatus.CONCLUDED)) {
+         throw new IllegalStateException("you can't change the application while the application status is concluded");
+      }
+      String oldAcademicYear = application.getAcademicYear();
+      if (oldAcademicYear.equals(newAcademicYear)) {
+         throw new DuplicateStatusException("application's academic year is already same as the one you chose");
+      }
+
+      List<ErciyesCourse> newCourses = erciyesRepo.findByAcademicYear(newAcademicYear);
+
+      if (newCourses == null || newCourses.isEmpty()) {
+         throw new ResourceNotFoundException("there is no courses for this academic year " + newAcademicYear);
+      }
+
+      Map<String, ErciyesCourse> oldCoursesByName = new HashMap<>();
+      Map<String, ErciyesCourse> oldCoursesByCode = new HashMap<>();
+
+      Set<String> matchedCodes = new HashSet<>();
+      Map<ErciyesCourse, ErciyesCourse> matchedCourses = new HashMap<>();
+
+      for (SelectedCourse selectedCourse : application.getSelectedCourses()) {
+
+         for (LLMExemptionReport llmExemptionReport : selectedCourse.getLlmExemptionReports()) {
+
+            String reportCourseCode = llmExemptionReport.getCourseCode();
+
+            if (reportCourseCode == null)
+               continue;
+
+            ErciyesCourse erciyesCourse = erciyesRepo.findByAcademicYearAndCourseCode(oldAcademicYear,
+                  reportCourseCode);
+            if (erciyesCourse != null) {
+               oldCoursesByName.putIfAbsent(normalize(erciyesCourse.getCourseName()), erciyesCourse);
+               oldCoursesByCode.putIfAbsent(erciyesCourse.getCourseCode(), erciyesCourse);
+            }
+         }
+
+         String targetCourseCode = selectedCourse.getCourseExemptionReport().getTargetCourseCode();
+
+         if (targetCourseCode == null)
+            continue;
+
+         ErciyesCourse erciyesCourse = erciyesRepo.findByAcademicYearAndCourseCode(oldAcademicYear, targetCourseCode);
+         if (erciyesCourse == null) {
+            throw new ResourceNotFoundException("erciyes course is null");
+         }
+         oldCoursesByName.putIfAbsent(normalize(erciyesCourse.getCourseName()), erciyesCourse);
+         oldCoursesByCode.putIfAbsent(erciyesCourse.getCourseCode(), erciyesCourse);
+      }
+
+      for (ErciyesCourse newCourse : newCourses) {
+
+         ErciyesCourse erciyesCourse = oldCoursesByName.get(normalize(newCourse.getCourseName()));
+         if (erciyesCourse != null && !matchedCourses.containsKey(erciyesCourse)) {
+            matchedCourses.put(erciyesCourse, newCourse);
+            matchedCodes.add(newCourse.getCourseCode());
+
+         }
+
+      }
+
+      for (ErciyesCourse newCourse : newCourses) {
+         if (matchedCodes.contains(newCourse.getCourseCode())) {
+            continue;
+         }
+         ErciyesCourse erciyesCourse = oldCoursesByCode.get(newCourse.getCourseCode());
+         if (erciyesCourse != null && !matchedCourses.containsKey(erciyesCourse)) {
+            matchedCourses.put(erciyesCourse, newCourse);
+            matchedCodes.add(newCourse.getCourseCode());
+
+         }
+
+      }
+
+      for (SelectedCourse selectedCourse : application.getSelectedCourses()) {
+
+         selectedCourse.getLlmExemptionReports().removeIf(report -> {
+            ErciyesCourse oldCourse = erciyesRepo.findByAcademicYearAndCourseCode(oldAcademicYear,
+                  report.getCourseCode());
+            if (oldCourse == null)
+               return true;
+
+            ErciyesCourse matchedCourse = matchedCourses.get(oldCourse);
+            if (matchedCourse == null)
+               return true;
+            report.setCourseCode(matchedCourse.getCourseCode());
+            report.setCourseName(matchedCourse.getCourseName());
+            return false;
+
+         });
+
+         String courseCode = selectedCourse.getCourseExemptionReport().getTargetCourseCode();
+
+         if (courseCode == null) {
+            continue;
+
+         }
+         ErciyesCourse erciyesCourse = erciyesRepo.findByAcademicYearAndCourseCode(oldAcademicYear, courseCode);
+         if (erciyesCourse == null) {
+            throw new ResourceNotFoundException("erciyes course is null");
+         }
+         ErciyesCourse newCourse = matchedCourses.get(erciyesCourse);
+         if (newCourse != null) {
+            selectedCourse.getCourseExemptionReport().setTargetCourseCode(newCourse.getCourseCode());
+
+         } else {
+            selectedCourse.getCourseExemptionReport().setTargetCourseCode(null);
+            selectedCourse.getCourseExemptionReport().setExemptionStatus(ExemptionStatus.PENDING);
+         }
+
+      }
+      application.setApplicationStatus(ApplicationStatus.PENDING);
+      application.setAcademicYear(newAcademicYear);
+      calculateAssignedGrade(trackingCode);
+
+      return applicationMapper.toApplicationResponseDto(application);
+
+   }
+
+   private String normalize(String text) {
+      return text.replaceAll("\\(.*?\\)", "")
+            .trim()
+            .replaceAll("\\s+", " ")
+            .toUpperCase(Locale.forLanguageTag("tr"))
+            .replace("İ", "I");
    }
 
 }

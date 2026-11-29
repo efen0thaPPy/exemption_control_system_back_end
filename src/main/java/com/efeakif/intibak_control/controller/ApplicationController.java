@@ -132,11 +132,12 @@ public class ApplicationController {
     }
 
     @PutMapping("/{trackingCode}")
-    public ResponseEntity<ApplicationResponseDto> manageApplicationStatus(
-            @RequestParam ApplicationStatus applicationStatus,
+    public ResponseEntity<ApplicationResponseDto> manageApplication(
+            @RequestParam(required = false) ApplicationStatus applicationStatus,
+
             @PathVariable String trackingCode) {
 
-        ApplicationResponseDto applicationResponseDto = applicationService.manageApplicationStatus(applicationStatus,
+        ApplicationResponseDto applicationResponseDto = applicationService.manageApplication(applicationStatus,
                 trackingCode);
 
         return ResponseEntity.ok(applicationResponseDto);
@@ -148,14 +149,16 @@ public class ApplicationController {
 
             @RequestParam(required = false) String newTargetCourseCode,
             @RequestParam(required = false) ExemptionStatus exemptionStatus,
-            @PathVariable String trackingCode,
-            @PathVariable long courseId) {     
 
-        SelectedCourseResponse selectedCourse = applicationService.manageCourse(newTargetCourseCode, exemptionStatus,
+            @PathVariable String trackingCode,
+            @PathVariable long courseId) {
+
+        SelectedCourseResponse selectedCourse = applicationService.manageCourse(newTargetCourseCode,
+                exemptionStatus,
                 trackingCode,
                 courseId);
 
-        return ResponseEntity.status(HttpStatus.CREATED).body(selectedCourse);
+        return ResponseEntity.ok(selectedCourse);
 
     }
 
@@ -183,6 +186,17 @@ public class ApplicationController {
                 selectedCourseRequestDto, multipartFile);
 
         return ResponseEntity.status(HttpStatus.CREATED).body(selectedCourseResponse);
+
+    }
+
+    @PutMapping("/{trackingCode}/academic-year")
+    public ResponseEntity<ApplicationResponseDto> manageAcademicYear(@PathVariable String trackingCode,
+            @RequestParam String academicYear) {
+
+        ApplicationResponseDto applicationResponseDto = applicationService.manageAcademicYear(academicYear,
+                trackingCode);
+
+        return ResponseEntity.ok(applicationResponseDto);
 
     }
 
