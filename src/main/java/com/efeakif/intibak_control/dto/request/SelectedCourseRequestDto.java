@@ -11,6 +11,7 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -29,13 +30,13 @@ public class SelectedCourseRequestDto {
 
     private CourseLanguage courseLanguage;
 
-    @NotEmpty
+    @NotNull
     private CourseType courseType;
 
-    @NotEmpty
+    @NotNull
     private Double ects;
 
-    @NotEmpty
+    @NotNull
     private Grade grade;
 
     @JsonIgnore

@@ -150,7 +150,7 @@ public class AiService {
     TranscriptDto transcriptDto = transcriptParserService.parseTranscript(transcriptText);
 
     if (transcriptDto == null || transcriptDto.getTranscriptCourses().isEmpty()) {
-      System.out.println("parse failed, fallbacking to llm");
+      System.out.println("parse failed, falling back to llm");
 
       transcriptDto = llmService.converse(AiModel.gemini36, TRANSCRIPT_PROMPT, transcriptText,
           TranscriptDto.class);

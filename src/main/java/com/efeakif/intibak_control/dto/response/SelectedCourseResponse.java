@@ -18,7 +18,7 @@ public class SelectedCourseResponse {
 
     private String courseName;
 
-    private String semesterName;
+    private String semester;
 
     private CourseLanguage courseLanguage;
 

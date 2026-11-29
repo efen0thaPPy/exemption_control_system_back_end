@@ -42,7 +42,7 @@ public class GlobalExceptionHandler {
                                 .status(HttpStatus.NOT_FOUND.value()).message(exception.getMessage())
                                 .path(httpServletRequest.getRequestURI()).build();
 
-                return ResponseEntity.badRequest().body(errorResponse);
+                return ResponseEntity.status(HttpStatus.NOT_FOUND).body(errorResponse);
 
         }
 

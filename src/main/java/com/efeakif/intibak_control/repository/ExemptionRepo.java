@@ -7,7 +7,7 @@ import org.springframework.data.repository.query.Param;
 import com.efeakif.intibak_control.entity.LLMExemptionReport;
 import java.util.List;
 
-public interface ExemptionRepo extends JpaRepository<LLMExemptionReport, Integer> {
+public interface ExemptionRepo extends JpaRepository<LLMExemptionReport, Long> {
 
     @Query("Select e from LLMExemptionReport e join fetch e.selectedCourse where e.selectedCourse.id=:courseId")
     List<LLMExemptionReport> findSelectedCourseByCourseId(@Param("courseId") long courseId);

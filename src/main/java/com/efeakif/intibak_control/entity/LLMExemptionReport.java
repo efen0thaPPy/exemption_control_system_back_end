@@ -31,7 +31,7 @@ public class LLMExemptionReport {
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
   @Column(name = "exemption_report_id")
-  private int id;
+  private long id;
 
   @ManyToOne(fetch = FetchType.LAZY)
   @JoinColumn(name = "selected_course_id")

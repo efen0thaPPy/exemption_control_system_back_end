@@ -76,7 +76,7 @@ public class Application {
     // "application_id", "course_code", "target_course_code" }))
 
     @OneToMany(mappedBy = "application", cascade = CascadeType.ALL, orphanRemoval = true)
-    private List<SelectedCourse> selectedCourses;
+    private List<SelectedCourse> selectedCourses = new ArrayList<>();
 
     @PrePersist
     @PreUpdate
@@ -84,7 +84,8 @@ public class Application {
         if (transferType == TransferType.PREVIOUS_EDUCATION) {
 
             if (isGraduated == null || isAssociated == null) {
-                throw new IllegalStateException("when the transfer type is previous educated isGraduated or isAssociated can't be null");
+                throw new IllegalStateException(
+                        "when the transfer type is previous educated isGraduated or isAssociated can't be null");
             }
         }
     }
