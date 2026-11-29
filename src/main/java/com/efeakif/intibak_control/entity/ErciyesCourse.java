@@ -34,7 +34,7 @@ public class ErciyesCourse {
     @Id
     @GeneratedValue(strategy = GenerationType.SEQUENCE)
     @Column(name = "course_id")
-    private int id;
+    private long id;
 
     @Column(nullable = false, length = 10)
     private String courseCode;
@@ -60,7 +60,7 @@ public class ErciyesCourse {
 
     private double ects;
 
-    @ManyToMany
+    @ManyToMany(cascade = { CascadeType.MERGE, CascadeType.PERSIST })
     @JoinTable(name = "course_contents", joinColumns = @JoinColumn(name = "course_id"), inverseJoinColumns = @JoinColumn(name = "content_id"))
     private List<ErciyesWeeklyContent> weeklyContents = new ArrayList<>();
 

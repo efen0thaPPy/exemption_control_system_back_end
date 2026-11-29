@@ -1,5 +1,6 @@
 package com.efeakif.intibak_control.entity;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import jakarta.persistence.Column;
@@ -26,10 +27,10 @@ public class ErciyesWeeklyContent {
     @Id
     @GeneratedValue(strategy = GenerationType.SEQUENCE)
     @Column(name = "weekly_content_id")
-    private int id;
+    private long id;
 
     @ManyToMany(mappedBy = "weeklyContents")
-    private List<ErciyesCourse> courses;
+    private List<ErciyesCourse> courses = new ArrayList<>();
 
     @Column(nullable = false)
     private int weekNumber;

@@ -1,4 +1,4 @@
-package com.efeakif.intibak_control.service.seeding;
+package com.efeakif.intibak_control.service.seeding.webscraping;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -9,7 +9,7 @@ import org.jsoup.nodes.Document;
 import org.jsoup.select.Elements;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
-import org.stringtemplate.v4.ST;
+
 import org.jsoup.nodes.Element;
 
 import com.efeakif.intibak_control.entity.ErciyesCourse;
@@ -24,7 +24,7 @@ import lombok.RequiredArgsConstructor;
 
 @Service
 @RequiredArgsConstructor
-public class ErciyesScrapingSeedingService {
+public class ErciyesWebScrapingSeedingService {
 
     private final ErciyesCourseRepo courseRepo;
 

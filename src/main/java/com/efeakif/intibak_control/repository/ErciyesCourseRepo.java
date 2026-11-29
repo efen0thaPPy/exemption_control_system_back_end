@@ -10,7 +10,7 @@ import org.springframework.data.repository.query.Param;
 import com.efeakif.intibak_control.entity.ErciyesCourse;
 import com.efeakif.intibak_control.enums.CourseType;
 
-public interface ErciyesCourseRepo extends JpaRepository<ErciyesCourse, Integer> {
+public interface ErciyesCourseRepo extends JpaRepository<ErciyesCourse, Long> {
 
     @Query("select c from ErciyesCourse c where c.semesterNumber<=4 and c.academicYear=:academicYear")
     List<ErciyesCourse> findByAcademicYearFor4Semesters(String academicYear);
@@ -39,5 +39,8 @@ public interface ErciyesCourseRepo extends JpaRepository<ErciyesCourse, Integer>
     int findCumSumOfHours(int maxSemester, String academicYear);
 
     List<ErciyesCourse> findByAcademicYearAndCourseCodeIn(String academicYear, Collection<String> courseCodes);
+
+    @Query("select distinct z from ErciyesCourse z left join fetch z.weeklyContents where z.academicYear=(Select max(c2.academicYear) from ErciyesCourse c2)")
+    List<ErciyesCourse> findByMaxAcademicYear();
 
 }

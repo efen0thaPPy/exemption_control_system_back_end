@@ -43,6 +43,25 @@ public class VectorStoreService {
 
     }
 
+    public void saveVector(ErciyesCourse erciyesCourse) {
+
+        List<Document> documents = new ArrayList<>();
+
+        List<String> topics = erciyesCourse.getWeeklyContents().stream().map(x -> x.getDescription()).toList();
+        String textToEmbed = erciyesCourse.getCourseName() + "\n\n" + String.join(", ", topics);
+        Map<String, Object> metadata = Map.of(
+                "courseId", erciyesCourse.getId(),
+                "courseCode", erciyesCourse.getCourseCode(),
+                "courseName", erciyesCourse.getCourseName(),
+                "academicYear", erciyesCourse.getAcademicYear(),
+                "akts", erciyesCourse.getEcts());
+
+        documents.add(new Document(textToEmbed, metadata));
+
+        vectorStore.add(documents);
+
+    }
+
     public List<Document> findSimilarCourses(String name, String descriptions, String academicYear) {
 
         SearchRequest.Builder searchRequestBuilder = SearchRequest.builder()
