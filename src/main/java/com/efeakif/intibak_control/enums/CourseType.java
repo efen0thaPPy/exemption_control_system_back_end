@@ -15,25 +15,20 @@ public enum CourseType {
         return turkishLabel;
     }
 
-    public static CourseType fromWeb(String text) {
-        if (text == null)
+    public static CourseType fromWeb(String courseCode, String courseName) {
+        if (courseCode == null)
             return MANDATORY;
 
-        String[] courseCodeSplit = text.split(" ");
+        String code = courseCode.trim().toUpperCase(Locale.forLanguageTag("tr"));
+        String name = courseName == null ? "" : courseName.trim().toUpperCase(Locale.forLanguageTag("tr"));
 
-        if (courseCodeSplit == null)
-            return MANDATORY;
-
-        String courseCode = courseCodeSplit[0];
-
-        String cleaned = courseCode.trim().toLowerCase(Locale.forLanguageTag("tr"));
-
-        if (cleaned.contains("bz"))
-            return MANDATORY;
-        else if (cleaned.contains("bs"))
+        if (code.startsWith("BS"))
             return ELECTIVE;
-        else
+        if (code.startsWith("Aİ") || code.startsWith("TD") || code.startsWith("YD")
+                || name.contains("İŞ SAĞLIĞI VE GÜVENLİĞİ")) {
             return COMMON_MANDATORY;
+        }
+        return MANDATORY;
 
     }
 

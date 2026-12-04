@@ -43,4 +43,6 @@ public interface ErciyesCourseRepo extends JpaRepository<ErciyesCourse, Long> {
     @Query("select distinct z from ErciyesCourse z left join fetch z.weeklyContents where z.academicYear=(Select max(c2.academicYear) from ErciyesCourse c2)")
     List<ErciyesCourse> findByMaxAcademicYear();
 
+   
+
 }

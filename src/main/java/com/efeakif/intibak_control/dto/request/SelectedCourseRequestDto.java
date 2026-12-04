@@ -30,7 +30,6 @@ public class SelectedCourseRequestDto {
 
     private CourseLanguage courseLanguage;
 
-    @NotNull
     private CourseType courseType;
 
     @NotNull

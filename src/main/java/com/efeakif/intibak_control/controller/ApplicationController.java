@@ -16,6 +16,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -33,6 +34,7 @@ import com.efeakif.intibak_control.dto.response.ApplicationResponseDto;
 import com.efeakif.intibak_control.dto.response.ApplicationUserResponseDto;
 import com.efeakif.intibak_control.dto.response.SelectedCourseResponse;
 import com.efeakif.intibak_control.dto.response.SimpleApplicationResponseDto;
+import com.efeakif.intibak_control.dto.response.TargetCourseUpdateResponseDto;
 import com.efeakif.intibak_control.dto.response.ValidateResponseDto;
 import com.efeakif.intibak_control.entity.SelectedCourse;
 import com.efeakif.intibak_control.enums.ApplicationStatus;
@@ -64,9 +66,9 @@ public class ApplicationController {
 
     }
 
-    @GetMapping("/{trackingcode}")
-    public ResponseEntity<ApplicationResponseDto> getApplications(
-            @PathVariable(name = "trackingcode") String trackingCode) {
+    @GetMapping("/{trackingCode}")
+    public ResponseEntity<ApplicationResponseDto> getApplication(
+            @PathVariable String trackingCode) {
 
         ApplicationResponseDto applicationResponseDto = applicationService.getApplication(trackingCode);
 
@@ -82,7 +84,7 @@ public class ApplicationController {
 
     }
 
-    @GetMapping(value = "/{trackingcode}/pdfs/coursecontents/{courseId}", produces = MediaType.APPLICATION_PDF_VALUE)
+    @GetMapping(value = "/{trackingcode}/pdfs/course-contents/{courseId}", produces = MediaType.APPLICATION_PDF_VALUE)
     public ResponseEntity<Resource> findCourseContent(@PathVariable long courseId,
             @PathVariable(name = "trackingcode") String trackingCode) {
 
@@ -94,7 +96,7 @@ public class ApplicationController {
 
     @PostMapping(value = "/submissions", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ApplicationUserResponseDto> submitApplication(
-            @RequestPart ApplicationRequestDto applicationRequestDto, @RequestParam MultipartFile transcriptFile,
+            @RequestPart @Valid ApplicationRequestDto applicationRequestDto, @RequestParam MultipartFile transcriptFile,
 
             // NOTE: courseFiles also has the transcriptFile but no need to change it for
             // now
@@ -131,30 +133,42 @@ public class ApplicationController {
 
     }
 
-    @PutMapping("/{trackingCode}")
-    public ResponseEntity<ApplicationResponseDto> manageApplication(
-            @RequestParam(required = false) ApplicationStatus applicationStatus,
+    @PatchMapping("/{trackingCode}/status")
+    public ResponseEntity<ApplicationResponseDto> manageApplicationStatus(
+            @RequestParam ApplicationStatus applicationStatus,
 
             @PathVariable String trackingCode) {
 
-        ApplicationResponseDto applicationResponseDto = applicationService.manageApplication(applicationStatus,
+        ApplicationResponseDto applicationResponseDto = applicationService.manageApplicationStatus(applicationStatus,
                 trackingCode);
 
         return ResponseEntity.ok(applicationResponseDto);
 
     }
 
-    @PutMapping("/{trackingCode}/courses/{courseId}")
-    public ResponseEntity<SelectedCourseResponse> manageCourse(
+    @PatchMapping("/{trackingCode}/courses/{courseId}/exemption-status")
+    public ResponseEntity<ExemptionStatus> manageExemptionStatus(
+            @PathVariable String trackingCode,
+            @RequestParam ExemptionStatus exemptionStatus,
+            @PathVariable long courseId) {
 
-            @RequestParam(required = false) String newTargetCourseCode,
-            @RequestParam(required = false) ExemptionStatus exemptionStatus,
+        ExemptionStatus exemptionStatus2 = applicationService.manageExemptionStatus(exemptionStatus,
+                trackingCode, courseId);
+
+        return ResponseEntity.ok(exemptionStatus2);
+
+    }
+
+    @PatchMapping("/{trackingCode}/courses/{courseId}/target-course-code")
+    public ResponseEntity<TargetCourseUpdateResponseDto> manageTargetCourseCode(
+
+            @RequestParam String newTargetCourseCode,
 
             @PathVariable String trackingCode,
             @PathVariable long courseId) {
 
-        SelectedCourseResponse selectedCourse = applicationService.manageCourse(newTargetCourseCode,
-                exemptionStatus,
+        TargetCourseUpdateResponseDto selectedCourse = applicationService.manageTargetCourseCode(newTargetCourseCode,
+
                 trackingCode,
                 courseId);
 

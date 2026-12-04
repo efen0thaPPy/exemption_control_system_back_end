@@ -29,6 +29,8 @@ import com.efeakif.intibak_control.dto.response.ApplicationResponseDto;
 import com.efeakif.intibak_control.dto.response.ApplicationUserResponseDto;
 import com.efeakif.intibak_control.dto.response.SelectedCourseResponse;
 import com.efeakif.intibak_control.dto.response.SimpleApplicationResponseDto;
+
+import com.efeakif.intibak_control.dto.response.TargetCourseUpdateResponseDto;
 import com.efeakif.intibak_control.dto.response.ValidateResponseDto;
 import com.efeakif.intibak_control.entity.Application;
 import com.efeakif.intibak_control.entity.ErciyesCourse;
@@ -41,6 +43,7 @@ import com.efeakif.intibak_control.enums.AssignedGrade;
 import com.efeakif.intibak_control.enums.CourseType;
 import com.efeakif.intibak_control.enums.ExemptionStatus;
 import com.efeakif.intibak_control.enums.TransferType;
+import com.efeakif.intibak_control.exception.ConflictedState;
 import com.efeakif.intibak_control.exception.DuplicateStatusException;
 import com.efeakif.intibak_control.exception.ResourceNotFoundException;
 import com.efeakif.intibak_control.exception.UnfilledStatusException;
@@ -65,19 +68,31 @@ public class ApplicationService {
    private final ErciyesCourseRepo erciyesRepo;
    private final ApplicationMapper applicationMapper;
 
+   public void ensureNotConcluded(Application application) {
+      if (application.getApplicationStatus() == ApplicationStatus.CONCLUDED)
+         throw new ConflictedState("You can't modify a concluded application");
+   }
+
+   public void ensureNotNull(Application application, String trackingCode) {
+      if (application == null)
+         throw new ResourceNotFoundException("there is no application with the tracking code " + trackingCode);
+   }
+
    @Transactional
    public ValidateResponseDto validateApplication(ApplicationRequestDto applicationRequestDto) {
 
       ValidateResponseDto validateResponseDto = new ValidateResponseDto();
 
-      if (!erciyesCourseService.findMaxAcademicYear().equals(applicationRequestDto.getAcademicYear())) {
-         validateResponseDto.addError("Courses are updated, refresh your page to fetch the up-to-date ones");
-      }
-
       int year = LocalDate.now().getYear();
 
       TransferType transferType = applicationRequestDto.getTransferType();
       List<SelectedCourseRequestDto> courses = applicationRequestDto.getCourses();
+
+      if (applicationRequestDto.getTransferType().equals(TransferType.PREVIOUS_EDUCATION)
+            && (applicationRequestDto.getIsAssociated() == null || applicationRequestDto.getIsGraduated() == null)) {
+         validateResponseDto.addError(String
+               .format("if you chose previous education you can't leave isGraduated or isAssociated fields empty"));
+      }
 
       for (SelectedCourseRequestDto course : courses) {
 
@@ -93,7 +108,7 @@ public class ApplicationService {
          String[] splitByDashes = splitBySpaces[0].split("-");
          int issuedSemester = Integer.parseInt(splitByDashes[0]);
 
-         CourseType courseType = erciyesCourseService.findCourseType(applicationRequestDto.getAcademicYear(),
+         CourseType courseType = erciyesCourseService.findCourseType(erciyesCourseService.findMaxAcademicYear(),
                course.getTargetCourseCode());
 
          if (year - issuedSemester > 5 && courseType != CourseType.COMMON_MANDATORY
@@ -161,7 +176,7 @@ public class ApplicationService {
       TranscriptRequestDto transcriptRequestDto = applicationRequestDto.getTranscriptRequestDto();
       TransferType transferType = applicationRequestDto.getTransferType();
       List<SelectedCourseRequestDto> courses = applicationRequestDto.getCourses();
-      String academicYear = applicationRequestDto.getAcademicYear();
+      String academicYear = erciyesCourseService.findMaxAcademicYear();
 
       MultipartFile transcriptFile = transcriptRequestDto.getTranscriptFile();
 
@@ -210,12 +225,11 @@ public class ApplicationService {
    }
 
    public List<SimpleApplicationResponseDto> getApplications(ApplicationStatus applicationStatus) {
+      List<Application> apps = (applicationStatus == null)
+            ? applicationRepo.findAll()
+            : applicationRepo.findByApplicationStatus(applicationStatus);
 
-      return (applicationStatus == null)
-            ? (applicationRepo.findAll().stream().map(x -> applicationMapper.toSimpleDto(x)).toList())
-            : (applicationRepo.findByApplicationStatus(applicationStatus).stream()
-                  .map(x -> applicationMapper.toSimpleDto(x))
-                  .toList());
+      return apps.stream().map(applicationMapper::toSimpleDto).toList();
 
    }
 
@@ -328,22 +342,31 @@ public class ApplicationService {
    }
 
    @Transactional
-   public SelectedCourseResponse manageCourse(String newTargetCourseCode,
-         ExemptionStatus newExemptionStatus,
+   public TargetCourseUpdateResponseDto manageTargetCourseCode(String newTargetCourseCode,
+
          String trackingCode,
          long courseId) {
 
-      SelectedCourse selectedCourse = getCourseEntity(trackingCode, courseId);
+      Application application = applicationRepo.findByTrackingCode(trackingCode);
+
+      ensureNotNull(application, trackingCode);
+
+      ensureNotConcluded(application);
+
+      SelectedCourse selectedCourse = application.getSelectedCourses().stream()
+            .filter(x -> x.getId() == courseId)
+            .findFirst().orElse(null);
 
       if (selectedCourse == null) {
          throw new ResourceNotFoundException(String.format(
                "there is no course with the id %s in the application with the tracking code of %s", courseId,
                trackingCode));
+
       }
 
-      Application application = applicationRepo.findByTrackingCode(trackingCode);
+      List<String> warnings = new ArrayList<>();
 
-      String academicYear = findAcademicYearByTrackingCode(trackingCode);
+      String academicYear = application.getAcademicYear();
 
       if (newTargetCourseCode != null && !newTargetCourseCode.isBlank()) {
 
@@ -351,23 +374,64 @@ public class ApplicationService {
          if (erciyesCourse == null)
             throw new ResourceNotFoundException("the target course couldn't be found");
 
+         boolean isPreviousEd = application.getTransferType() == TransferType.PREVIOUS_EDUCATION;
+         boolean isFirst4Only = application.getTransferType() == TransferType.VERTICAL_TRANSFER
+               || (isPreviousEd && Boolean.TRUE.equals(application.getIsAssociated()));
+
+         if (isFirst4Only && erciyesCourse.getSemesterNumber() > 4)
+            warnings.add("Warning: Associate/DGS students are normally limited to the first 4 semesters.");
+
+         if (isPreviousEd && Boolean.TRUE.equals(application.getIsGraduated())
+               && erciyesCourse.getCourseType() != CourseType.COMMON_MANDATORY)
+            warnings.add("Warning: Graduated students normally only exempt common mandatory courses.");
+
          selectedCourse.getCourseExemptionReport().setTargetCourseCode(newTargetCourseCode);
 
          application.setAssignedGrade(calculateAssignedGrade(trackingCode));
       }
 
-      if (newExemptionStatus != null && selectedCourse.getCourseExemptionReport().getTargetCourseCode() != null
-            && !selectedCourse.getCourseExemptionReport().getTargetCourseCode().isBlank()) {
-         if (selectedCourse.getCourseExemptionReport().getExemptionStatus() == newExemptionStatus)
-            throw new DuplicateStatusException("exemptionstatus is already the same as in the database");
+      return new TargetCourseUpdateResponseDto(applicationMapper.toSelectedCourseResponseDto(selectedCourse), warnings);
 
-         selectedCourse.getCourseExemptionReport().setExemptionStatus(newExemptionStatus);
+   }
 
-         application.setAssignedGrade(calculateAssignedGrade(trackingCode));
+   @Transactional
+   public ExemptionStatus manageExemptionStatus(
+         ExemptionStatus newExemptionStatus,
+         String trackingCode,
+         long courseId) {
 
+      Application application = applicationRepo.findByTrackingCode(trackingCode);
+
+      ensureNotNull(application, trackingCode);
+
+      ensureNotConcluded(application);
+
+      SelectedCourse selectedCourse = application.getSelectedCourses().stream()
+            .filter(x -> x.getId() == courseId)
+            .findFirst().orElse(null);
+
+      if (selectedCourse == null) {
+         throw new ResourceNotFoundException(String.format(
+               "there is no course with the id %s in the application with the tracking code of %s", courseId,
+               trackingCode));
       }
 
-      return applicationMapper.toSelectedCourseResponseDto(selectedCourse);
+      if (newExemptionStatus == null)
+         throw new IllegalArgumentException("exemption status can't be null");
+
+      if (selectedCourse.getCourseExemptionReport().getExemptionStatus().equals(newExemptionStatus))
+         throw new DuplicateStatusException("exemptionstatus is already the same as in the database");
+
+      if (newExemptionStatus.equals(ExemptionStatus.PASSED)
+            && (selectedCourse.getCourseExemptionReport().getTargetCourseCode() == null
+                  || selectedCourse.getCourseExemptionReport().getTargetCourseCode().isBlank()))
+         throw new ConflictedState("You can't exempt courses without a target course");
+
+      selectedCourse.getCourseExemptionReport().setExemptionStatus(newExemptionStatus);
+
+      application.setAssignedGrade(calculateAssignedGrade(trackingCode));
+
+      return newExemptionStatus;
 
    }
 
@@ -376,12 +440,16 @@ public class ApplicationService {
          SelectedCourseRequestDto selectedCourseRequestDto,
          MultipartFile coursePdfFile) {
 
+      Application application = applicationRepo.findByTrackingCode(trackingCode);
+      ensureNotNull(application, trackingCode);
+      ensureNotConcluded(application);
+
       String pdfPath = fileStorageService.saveFile(coursePdfFile, trackingCode,
             selectedCourseRequestDto.getCourseCode().replaceAll("[^a-zA-Z0-9.-]", "_"));
 
       SelectedCourse selectedCourse = applicationMapper.toSelectedCourseEntity(selectedCourseRequestDto, pdfPath);
 
-      Application application = applicationRepo.findByTrackingCode(trackingCode);
+      ensureNotConcluded(application);
 
       application.getSelectedCourses().add(selectedCourse);
       selectedCourse.setApplication(application);
@@ -391,14 +459,12 @@ public class ApplicationService {
    }
 
    @Transactional
-   public ApplicationResponseDto manageApplication(ApplicationStatus applicationStatus,
+   public ApplicationResponseDto manageApplicationStatus(ApplicationStatus applicationStatus,
          String trackingCode) {
 
       Application application = getApplicationEntity(trackingCode);
 
-      if (application == null) {
-         throw new ResourceNotFoundException("there is no application with the tracking code " + trackingCode);
-      }
+      ensureNotNull(application, trackingCode);
 
       if (applicationStatus != null) {
 
@@ -435,6 +501,9 @@ public class ApplicationService {
    public void deleteCourse(String trackingCode, long courseId) {
 
       Application application = findByTrackingCode(trackingCode);
+      ensureNotNull(application, trackingCode);
+
+      ensureNotConcluded(application);
 
       SelectedCourse selectedCourse = application.getSelectedCourses().stream().filter(x -> x.getId() == courseId)
             .findFirst().orElseThrow(() -> new ResourceNotFoundException("course not found with the id " + courseId));
@@ -447,14 +516,9 @@ public class ApplicationService {
    public ApplicationResponseDto manageAcademicYear(String newAcademicYear, String trackingCode) {
 
       Application application = applicationRepo.findByTrackingCode(trackingCode);
+      ensureNotNull(application, trackingCode);
 
-      if (application == null) {
-         throw new ResourceNotFoundException("application with " + trackingCode + " doesnt exist");
-      }
-
-      if (application.getApplicationStatus().equals(ApplicationStatus.CONCLUDED)) {
-         throw new IllegalStateException("you can't change the application while the application status is concluded");
-      }
+      ensureNotConcluded(application);
       String oldAcademicYear = application.getAcademicYear();
       if (oldAcademicYear.equals(newAcademicYear)) {
          throw new DuplicateStatusException("application's academic year is already same as the one you chose");

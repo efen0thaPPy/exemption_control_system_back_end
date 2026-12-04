@@ -79,4 +79,15 @@ public class GlobalExceptionHandler {
 
         }
 
+        @ExceptionHandler(ConflictedState.class)
+        public ResponseEntity<ErrorResponse> handleIOException(ConflictedState exception,
+                        HttpServletRequest httpServletRequest) {
+                ErrorResponse errorResponse = ErrorResponse.builder().timestamp(LocalDateTime.now())
+                                .status(HttpStatus.BAD_REQUEST.value()).message(exception.getMessage())
+                                .path(httpServletRequest.getRequestURI()).build();
+
+                return ResponseEntity.badRequest().body(errorResponse);
+
+        }
+
 }

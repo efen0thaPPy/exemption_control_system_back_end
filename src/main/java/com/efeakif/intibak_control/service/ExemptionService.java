@@ -17,6 +17,7 @@ import com.efeakif.intibak_control.entity.LLMExemptionReport;
 import com.efeakif.intibak_control.entity.SelectedCourse;
 import com.efeakif.intibak_control.entity.Student;
 import com.efeakif.intibak_control.enums.AiModel;
+import com.efeakif.intibak_control.exception.ResourceNotFoundException;
 import com.efeakif.intibak_control.exception.StaleAcademicYearException;
 import com.efeakif.intibak_control.mapping.Mapper;
 import com.efeakif.intibak_control.repository.ExemptionRepo;
@@ -76,6 +77,9 @@ public class ExemptionService {
       List<ExemptionResponseDto> responseDtos = new ArrayList<>();
 
       Application application = applicationService.findByTrackingCode(trackingCode);
+
+      if (application == null)
+         throw new ResourceNotFoundException("there is no application with tracking code " + trackingCode);
 
       StudentCourseDto studentCourseDto = applicationService.getStudentCourse(trackingCode, courseId);
 

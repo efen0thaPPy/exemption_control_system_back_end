@@ -8,6 +8,7 @@ import com.efeakif.intibak_control.dto.response.ErciyesCourseResponseDto;
 import com.efeakif.intibak_control.entity.ErciyesCourse;
 import com.efeakif.intibak_control.enums.CourseType;
 import com.efeakif.intibak_control.enums.TransferType;
+import com.efeakif.intibak_control.exception.ResourceNotFoundException;
 import com.efeakif.intibak_control.mapping.Mapper;
 import com.efeakif.intibak_control.repository.ErciyesCourseRepo;
 

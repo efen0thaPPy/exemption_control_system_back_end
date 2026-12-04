@@ -9,6 +9,7 @@ import com.efeakif.intibak_control.dto.response.ApplicationResponseDto;
 import com.efeakif.intibak_control.dto.response.SelectedCourseResponse;
 import com.efeakif.intibak_control.dto.response.SimpleApplicationResponseDto;
 import com.efeakif.intibak_control.entity.Application;
+
 import com.efeakif.intibak_control.entity.SelectedCourse;
 
 @Mapper(componentModel = "spring")

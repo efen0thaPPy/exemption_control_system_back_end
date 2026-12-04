@@ -27,7 +27,5 @@ public class ApplicationRequestDto {
 
     private Boolean isAssociated;
 
-    @NotNull(message = "academic year can't ne null")
-    private String academicYear;
 
 }

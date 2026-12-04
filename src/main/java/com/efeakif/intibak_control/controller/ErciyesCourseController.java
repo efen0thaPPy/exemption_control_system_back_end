@@ -8,8 +8,11 @@ import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+
 import org.springframework.web.bind.annotation.RestController;
 
 import com.efeakif.intibak_control.dto.response.ErciyesCourseResponseDto;
@@ -40,14 +43,14 @@ public class ErciyesCourseController {
 
     }
 
-    // @GetMapping("/academic-years")
-    // public ResponseEntity<String> getMaxAcademicYear() {
-    // String maxYear = erciyesCourseService.findMaxAcademicYear();
-    // return ResponseEntity.ok(maxYear);
+    @GetMapping("/academic-years/max-academic-year")
+    public ResponseEntity<String> getMaxAcademicYear() {
+        String maxYear = erciyesCourseService.findMaxAcademicYear();
+        return ResponseEntity.ok(maxYear);
 
-    // }
+    }
 
-    @GetMapping("/academic-years/{academicYear}")
+    @GetMapping("/courses/{academicYear}")
     public ResponseEntity<List<ErciyesCourseResponseDto>> findByAcademicYear(@PathVariable String academicYear) {
         List<ErciyesCourseResponseDto> erciyesCourseResponseDtos = erciyesCourseService
                 .findByAcademicYear(academicYear);

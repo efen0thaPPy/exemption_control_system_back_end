@@ -81,7 +81,7 @@ public class ErciyesWebScrapingSeedingService {
                     course.setCourseCode(tds.get(0).text());
 
                     course.setCourseName(tds.get(1).text());
-                    course.setCourseType(CourseType.fromWeb(tds.get(0).text()));
+                    course.setCourseType(CourseType.fromWeb(tds.get(0).text(), tds.get(1).text()));
 
                     String hours = tds.get(3).text().trim();
                     String[] hourTypes = hours.split("\\+");
