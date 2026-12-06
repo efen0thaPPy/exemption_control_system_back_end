@@ -34,3 +34,6 @@ build/
 uploads/
 .env
 .DS_Store
+
+
+docs/

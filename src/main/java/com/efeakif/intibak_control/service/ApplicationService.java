@@ -106,20 +106,18 @@ public class ApplicationService {
 
          String[] splitBySpaces = course.getSemester().split(" ");
          String[] splitByDashes = splitBySpaces[0].split("-");
-         int issuedSemester = Integer.parseInt(splitByDashes[0]);
+         // it is actually the issuedYear
+         int issuedYear = Integer.parseInt(splitByDashes[0]);
 
-         CourseType courseType = erciyesCourseService.findCourseType(erciyesCourseService.findMaxAcademicYear(),
-               course.getTargetCourseCode());
+         ErciyesCourse erciyesCourse = erciyesRepo.findByCourseCodeandMaxAcademicYear(course.getTargetCourseCode());
 
-         if (year - issuedSemester > 5 && courseType != CourseType.COMMON_MANDATORY
+         if (year - issuedYear > 5 && erciyesCourse.getCourseType() != CourseType.COMMON_MANDATORY
                && transferType == TransferType.PREVIOUS_EDUCATION) {
             validateResponseDto.addError((String.format(
                   "The year difference between today and the year you passed the not-common-mandatory-course (%s) in is more than 5, you cannot exempt such courses.",
                   course.getCourseName())));
 
          }
-
-         ErciyesCourse erciyesCourse = erciyesRepo.findByCourseCodeandMaxAcademicYear(course.getTargetCourseCode());
 
          if (erciyesCourse == null) {
             validateResponseDto.addError(
@@ -135,7 +133,7 @@ public class ApplicationService {
             }
 
             if (course.getEcts() < erciyesCourse.getEcts()
-                  && CourseType.COMMON_MANDATORY != courseType) {
+                  && CourseType.COMMON_MANDATORY != erciyesCourse.getCourseType()) {
                validateResponseDto.addWarning(
                      String.format("The ects your course has is lower than of the target course %s",
                            erciyesCourse.getCourseName()));
@@ -628,6 +626,7 @@ public class ApplicationService {
 
       }
       application.setApplicationStatus(ApplicationStatus.PENDING);
+      System.out.println(newAcademicYear);
       application.setAcademicYear(newAcademicYear);
       calculateAssignedGrade(trackingCode);
 
