@@ -67,8 +67,8 @@ public class Application {
     @Column(nullable = false)
     private String academicYear;
 
-    @Enumerated(EnumType.STRING)
-    private AssignedGrade assignedGrade;
+    @Embedded
+    private AssignedInfo assignedInfo;
 
     // @ElementCollection
     // @CollectionTable(name = "application_courses", joinColumns = @JoinColumn(name

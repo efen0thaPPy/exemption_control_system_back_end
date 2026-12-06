@@ -2,6 +2,7 @@ package com.efeakif.intibak_control.dto.response;
 
 import java.util.List;
 
+import com.efeakif.intibak_control.entity.AssignedInfo;
 import com.efeakif.intibak_control.entity.Student;
 import com.efeakif.intibak_control.enums.ApplicationStatus;
 import com.efeakif.intibak_control.enums.AssignedGrade;
@@ -24,5 +25,5 @@ public class ApplicationResponseDto {
 
     private String academicYear;
 
-    private AssignedGrade assignedGrade;
+    private AssignedInfo assignedInfo;
 }

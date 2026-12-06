@@ -33,6 +33,7 @@ import com.efeakif.intibak_control.dto.response.SimpleApplicationResponseDto;
 import com.efeakif.intibak_control.dto.response.TargetCourseUpdateResponseDto;
 import com.efeakif.intibak_control.dto.response.ValidateResponseDto;
 import com.efeakif.intibak_control.entity.Application;
+import com.efeakif.intibak_control.entity.AssignedInfo;
 import com.efeakif.intibak_control.entity.ErciyesCourse;
 import com.efeakif.intibak_control.entity.LLMExemptionReport;
 import com.efeakif.intibak_control.entity.SelectedCourse;
@@ -292,7 +293,7 @@ public class ApplicationService {
    }
 
    @Transactional
-   public AssignedGrade calculateAssignedGrade(String trackingCode) {
+   public AssignedInfo calculateAssignedGrade(String trackingCode) {
 
       Application application = applicationRepo.findByTrackingCode(trackingCode);
 
@@ -306,21 +307,25 @@ public class ApplicationService {
             courseCodes.add(selectedCourse.getCourseExemptionReport().getTargetCourseCode());
 
       }
-      AssignedGrade assignedGrade;
+
+      int sum = 0;
+      AssignedGrade assignedGrade = AssignedGrade.FIRST_YEAR;
+
+      AssignedInfo assignedInfo = new AssignedInfo();
+      assignedInfo.setAssignedGrade(assignedGrade);
+      assignedInfo.setSumOfCredits(sum);
 
       if (courseCodes.isEmpty()) {
-         assignedGrade = AssignedGrade.FIRST_YEAR;
-         application.setAssignedGrade(assignedGrade);
-         return assignedGrade;
+         application.setAssignedInfo(assignedInfo);
+         return assignedInfo;
       }
 
       List<ErciyesCourse> erciyesCourses = erciyesRepo.findByAcademicYearAndCourseCodeIn(academicYear, courseCodes);
 
-      int sum = 0;
       for (ErciyesCourse course : erciyesCourses) {
          sum += (course.getPracticeHours() + course.getTheoryHours());
-
       }
+      assignedInfo.setSumOfCredits(sum);
 
       boolean isFourYear = application.getTransferType() == TransferType.VERTICAL_TRANSFER
             || (application.getTransferType() == TransferType.PREVIOUS_EDUCATION
@@ -335,8 +340,10 @@ public class ApplicationService {
       else
          assignedGrade = AssignedGrade.FIRST_YEAR;
 
-      application.setAssignedGrade(assignedGrade);
-      return assignedGrade;
+      assignedInfo.setAssignedGrade(assignedGrade);
+
+      application.setAssignedInfo(assignedInfo);
+      return assignedInfo;
    }
 
    @Transactional
@@ -385,7 +392,7 @@ public class ApplicationService {
 
          selectedCourse.getCourseExemptionReport().setTargetCourseCode(newTargetCourseCode);
 
-         application.setAssignedGrade(calculateAssignedGrade(trackingCode));
+         application.setAssignedInfo(calculateAssignedGrade(trackingCode));
       }
 
       return new TargetCourseUpdateResponseDto(applicationMapper.toSelectedCourseResponseDto(selectedCourse), warnings);
@@ -427,7 +434,7 @@ public class ApplicationService {
 
       selectedCourse.getCourseExemptionReport().setExemptionStatus(newExemptionStatus);
 
-      application.setAssignedGrade(calculateAssignedGrade(trackingCode));
+      application.setAssignedInfo(calculateAssignedGrade(trackingCode));
 
       return newExemptionStatus;
 
