@@ -53,6 +53,7 @@ import com.efeakif.intibak_control.mapping.Mapper;
 import com.efeakif.intibak_control.repository.ApplicationRepo;
 import com.efeakif.intibak_control.repository.ErciyesCourseRepo;
 import com.efeakif.intibak_control.service.ai.LLMService;
+import com.efeakif.intibak_control.service.document.CourseContentSplitterService;
 import com.efeakif.intibak_control.service.document.FileStorageService;
 import com.efeakif.intibak_control.service.document.PdfExtractionService;
 
@@ -68,6 +69,8 @@ public class ApplicationService {
    private final ApplicationRepo applicationRepo;
    private final ErciyesCourseRepo erciyesRepo;
    private final ApplicationMapper applicationMapper;
+   private final PdfExtractionService pdfExtractionService;
+   private final CourseContentSplitterService courseContentSplitterService;
 
    public void ensureNotConcluded(Application application) {
       if (application.getApplicationStatus() == ApplicationStatus.CONCLUDED)
@@ -95,14 +98,33 @@ public class ApplicationService {
                .format("if you chose previous education you can't leave isGraduated or isAssociated fields empty"));
       }
 
+      MultipartFile combinedCoursePdf = applicationRequestDto.getCombinedCoursePdf();
+      boolean hasCombinedPdf = combinedCoursePdf != null && !combinedCoursePdf.isEmpty();
+      String combinedText = null;
+
+      if (hasCombinedPdf) {
+         try {
+            combinedText = pdfExtractionService.extractRawTextFromMultipart(combinedCoursePdf);
+         } catch (IOException ex) {
+            validateResponseDto.addError("combined course pdf couldn't be read");
+         }
+      }
+
       for (SelectedCourseRequestDto course : courses) {
 
          if (!course.getGrade().isPassing()) {
             validateResponseDto.addError("you cant exempt a course that you failed" + course.getCourseName());
          }
          if (course.getCoursePdf() == null || course.getCoursePdf().isEmpty()) {
-            validateResponseDto
-                  .addError(String.format("Course code: %s doesnt have a coursefile", course.getCourseCode()));
+            if (!hasCombinedPdf) {
+               validateResponseDto
+                     .addError(String.format("Course code: %s doesnt have a coursefile", course.getCourseCode()));
+            } else if (courseContentSplitterService
+                  .findCourseContent(combinedText, course.getCourseCode(), course.getCourseName()).isEmpty()) {
+               validateResponseDto.getCoursesWithoutContent().add(course.getCourseCode());
+               validateResponseDto.addError(String.format(
+                     "Content of the course %s couldnt be found in the combined course pdf", course.getCourseCode()));
+            }
          }
 
          String[] splitBySpaces = course.getSemester().split(" ");
@@ -202,15 +224,30 @@ public class ApplicationService {
 
       List<SelectedCourse> selectedCourses = new ArrayList<>();
 
+      String combinedPdfPath = null;
+
       for (SelectedCourseRequestDto selectedCourseRequestDto : courses) {
 
-         String suffix = selectedCourseRequestDto.getCourseName().replaceAll("[^a-zA-Z0-9.-]", "_");
+         MultipartFile coursePdf = selectedCourseRequestDto.getCoursePdf();
+         // a course's own pdf has priority over the combined one
+         boolean isCombinedPdf = coursePdf == null || coursePdf.isEmpty();
+         String coursePdfPath;
 
-         String coursePdfPath = fileStorageService.saveFile(selectedCourseRequestDto.getCoursePdf(), trackingCode,
-               suffix);
+         if (isCombinedPdf) {
+            if (combinedPdfPath == null)
+               combinedPdfPath = fileStorageService.saveFile(applicationRequestDto.getCombinedCoursePdf(),
+                     trackingCode, "combined_course_contents");
+
+            coursePdfPath = combinedPdfPath;
+
+         } else {
+            String suffix = selectedCourseRequestDto.getCourseName().replaceAll("[^a-zA-Z0-9.-]", "_");
+
+            coursePdfPath = fileStorageService.saveFile(coursePdf, trackingCode, suffix);
+         }
 
          SelectedCourse selectedCourse = applicationMapper.toSelectedCourseEntity(selectedCourseRequestDto,
-               coursePdfPath);
+               coursePdfPath, isCombinedPdf);
          selectedCourse.setApplication(application);
          selectedCourses.add(selectedCourse);
 
@@ -452,7 +489,8 @@ public class ApplicationService {
       String pdfPath = fileStorageService.saveFile(coursePdfFile, trackingCode,
             selectedCourseRequestDto.getCourseCode().replaceAll("[^a-zA-Z0-9.-]", "_"));
 
-      SelectedCourse selectedCourse = applicationMapper.toSelectedCourseEntity(selectedCourseRequestDto, pdfPath);
+      SelectedCourse selectedCourse = applicationMapper.toSelectedCourseEntity(selectedCourseRequestDto, pdfPath,
+            false);
 
       ensureNotConcluded(application);
 

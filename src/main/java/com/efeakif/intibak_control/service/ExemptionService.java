@@ -23,6 +23,7 @@ import com.efeakif.intibak_control.mapping.Mapper;
 import com.efeakif.intibak_control.repository.ExemptionRepo;
 import com.efeakif.intibak_control.service.ai.LLMService;
 import com.efeakif.intibak_control.service.ai.VectorStoreService;
+import com.efeakif.intibak_control.service.document.CourseContentSplitterService;
 import com.efeakif.intibak_control.service.document.FileStorageService;
 
 import jakarta.transaction.Transactional;
@@ -40,6 +41,7 @@ public class ExemptionService {
 
    private final VectorStoreService vectorStoreService;
    private final FileStorageService fileStorageService;
+   private final CourseContentSplitterService courseContentSplitterService;
    private final ErciyesCourseService erciyesCourseService;
    private final Mapper mapper;
 
@@ -88,6 +90,14 @@ public class ExemptionService {
       Resource pdf = fileStorageService.loadFile(selectedCourse.getCoursePdfPath());
 
       String text = pdfExtractionService.extractRawTextFromResource(pdf);
+
+      if (Boolean.TRUE.equals(selectedCourse.getIsCombinedPdf())) {
+         text = courseContentSplitterService
+               .findCourseContent(text, selectedCourse.getCourseCode(), selectedCourse.getCourseName())
+               .orElseThrow(() -> new ResourceNotFoundException(String.format(
+                     "content of the course %s couldn't be found in the combined course pdf",
+                     selectedCourse.getCourseCode())));
+      }
 
       CourseContentDto contentDto = aiService.analyzeCourseContents(text);
 

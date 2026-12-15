@@ -57,6 +57,9 @@ public class SelectedCourse {
 
     private String coursePdfPath;
 
+    // true when coursePdfPath has the contents of all courses, null for the old records
+    private Boolean isCombinedPdf;
+
     @OneToMany(mappedBy = "selectedCourse", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<LLMExemptionReport> llmExemptionReports = new ArrayList<>();
 
