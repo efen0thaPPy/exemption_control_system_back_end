@@ -100,9 +100,11 @@ public class ApplicationController {
 
             // NOTE: courseFiles also has the transcriptFile but no need to change it for
             // now
-            @RequestParam Map<String, MultipartFile> courseFiles) {
+            @RequestParam Map<String, MultipartFile> courseFiles,
+            @RequestParam(required = false) MultipartFile combinedCourseFile) {
 
         applicationRequestDto.getTranscriptRequestDto().setTranscriptFile(transcriptFile);
+        applicationRequestDto.setCombinedCoursePdf(combinedCourseFile);
 
         for (SelectedCourseRequestDto selectedCourseRequestDto : applicationRequestDto.getCourses()) {
             selectedCourseRequestDto.setCoursePdf(courseFiles.get(selectedCourseRequestDto.getCourseCode()));
@@ -118,9 +120,11 @@ public class ApplicationController {
     @PostMapping(value = "/validations", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ValidateResponseDto> validateApplication(
             @RequestPart @Valid ApplicationRequestDto applicationRequestDto, @RequestParam MultipartFile transcriptFile,
-            @RequestParam Map<String, MultipartFile> courseFiles) {
+            @RequestParam Map<String, MultipartFile> courseFiles,
+            @RequestParam(required = false) MultipartFile combinedCourseFile) {
 
         applicationRequestDto.getTranscriptRequestDto().setTranscriptFile(transcriptFile);
+        applicationRequestDto.setCombinedCoursePdf(combinedCourseFile);
 
         for (SelectedCourseRequestDto selectedCourseRequestDto : applicationRequestDto.getCourses()) {
             selectedCourseRequestDto.setCoursePdf(courseFiles.get(selectedCourseRequestDto.getCourseCode()));

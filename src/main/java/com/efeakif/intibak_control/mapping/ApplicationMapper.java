@@ -28,6 +28,6 @@ public interface ApplicationMapper {
     @Mapping(target = "courseExemptionReport.exemptionStatus", constant = "PENDING")
     @Mapping(target = "courseExemptionReport.targetCourseCode", source = "selectedCourseRequestDto.targetCourseCode")
     SelectedCourse toSelectedCourseEntity(SelectedCourseRequestDto selectedCourseRequestDto,
-            String coursePdfPath);
+            String coursePdfPath, Boolean isCombinedPdf);
 
 }
