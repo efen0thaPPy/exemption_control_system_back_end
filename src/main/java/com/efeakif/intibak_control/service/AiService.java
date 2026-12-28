@@ -96,34 +96,33 @@ public class AiService {
       }
                                  """;
   private static final String COURSE_CONTENT_MAPPER = """
-              You are an academic course syllabus parser. Your task is to extract the pure academic subject topics from the provided syllabus document.
+      Sen bir akademik ders müfredatı ayrıştırıcısısın. Görevin, verilen ders içeriği (syllabus) belgesinden yalnızca saf akademik ders konularını çıkarmaktır.
 
-      EXTRACTION INSTRUCTIONS:
+      ÇIKARMA KURALLARI:
+      1. DERS İÇERİĞİ (courseContents):
+         - Derste işlenen gerçek akademik konuları ve kavramları çıkar.
+         - DİL: Konuları düzgün ve akademik TÜRKÇE ile yaz. Belge İngilizce veya başka bir dildeyse konuları Türkçeye çevir (gerekirse yaygın teknik terimleri parantez içinde belirtebilirsin).
+         - FORMAT: Hafta numaraları olmadan, virgülle ayrılmış temiz bir konu listesi oluştur.
+         - HAFTA ETİKETLERİNİ TEMİZLE: Tüm hafta ön eklerini ve numaralarını tamamen kaldır (ör. "1. Hafta", "1. Hafta / Week", "Hafta 1", "Week 1" vb.).
+         - BOŞ HAFTALARI YOK SAY: İçeriği boş olan hafta satırlarını ekleme (ör. "15. Hafta / Week").
+         - SINAVLARI YOK SAY: Sınav satırlarını tamamen çıkar (ör. "Arasınav", "Vize", "Midterm", "Yarıyıl Sonu Sınavı", "Final").
+         - TEKRARLARI KALDIR: Birden fazla haftada geçen aynı konuyu (ör. "Bağıntılar") yalnızca bir kez yaz.
 
+      2. YOK SAYILACAK BİLGİLER:
+         - Değerlendirme oranlarını ('Değerlendirme Sistemi') ekleme.
+         - Öğretim elemanı adlarını, iş yükü hesaplamalarını ('AKTS İş Yükü'), kaynak kitap listelerini veya program çıktıları matrislerini ('Program Çıktıları') ekleme.
 
-
-      1. COURSE CONTENTS (courseContents):
-         - Extract the actual academic topics and concepts taught in the course.
-         - FORMAT: A clean list of topics (comma-separated or bullet points), with no week numbers.
-         - STRIP ALL WEEK LABELS: Completely remove all week prefixes and numbers (e.g., remove "1. Hafta / Week", "Hafta 1", "Week 1", etc.).
-         - IGNORE EMPTY WEEKS: Do not include empty week lines (e.g., "15. Hafta / Week").
-         - IGNORE EXAMS: Completely omit exam entries (e.g., "Arasınav", "Midterm", "Yarıyıl Sonu Sınavı", "Final").
-         - DEDUPLICATE: If a topic is listed across multiple weeks (e.g., "Bağıntılar"), list it once.
-
-      4. WHAT TO IGNORE:
-         - Do NOT include evaluation percentages ('Değerlendirme Sistemi').
-         - Do NOT include instructor names, workload calculations ('AKTS İş Yükü'), or program outcome matrices ('Program Çıktıları').
-
-      5. OUTPUT:
-         - Output only valid JSON adhering strictly to the CourseContentDto schema.
-
-
-            """;
+      3. ÇIKTI FORMATI:
+         - JSON anahtar adını değiştirmeden yalnızca CourseContentDto şemasına uygun geçerli JSON döndür:
+         {
+           "courseContents": "virgülle ayrılmış temiz Türkçe konu listesi"
+         }
+      """;
 
   @Transactional
   public CourseContentDto analyzeCourseContents(String contents) throws IOException {
 
-    CourseContentDto courseContentDto = llmService.converse(AiModel.llama31, COURSE_CONTENT_MAPPER, contents,
+    CourseContentDto courseContentDto = llmService.converse(AiModel.geminiHelium, COURSE_CONTENT_MAPPER, contents,
         CourseContentDto.class);
 
     return courseContentDto;
@@ -135,7 +134,7 @@ public class AiService {
 
     String text = pdfExtractionService.extractRawTextFromMultipart(contents);
 
-    CourseContentDto courseContentDto = llmService.converse(AiModel.llama31, COURSE_CONTENT_MAPPER, text,
+    CourseContentDto courseContentDto = llmService.converse(AiModel.geminiHelium, COURSE_CONTENT_MAPPER, text,
         CourseContentDto.class);
 
     return courseContentDto;
@@ -152,7 +151,7 @@ public class AiService {
     if (transcriptDto == null || transcriptDto.getTranscriptCourses().isEmpty()) {
       System.out.println("parse failed, falling back to llm");
 
-      transcriptDto = llmService.converse(AiModel.gemini36, TRANSCRIPT_PROMPT, transcriptText,
+      transcriptDto = llmService.converse(AiModel.geminiHelium, TRANSCRIPT_PROMPT, transcriptText,
           TranscriptDto.class);
     }
 

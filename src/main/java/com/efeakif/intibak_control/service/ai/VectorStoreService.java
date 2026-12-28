@@ -67,7 +67,7 @@ public class VectorStoreService {
         SearchRequest.Builder searchRequestBuilder = SearchRequest.builder()
                 .query(name + "\n\n" + descriptions)
                 .topK(2)
-                .similarityThreshold(0.60);
+                .similarityThreshold(0.45);
 
         if (academicYear != null && !academicYear.isBlank()) {
 

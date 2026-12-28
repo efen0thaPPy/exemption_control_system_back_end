@@ -2,7 +2,7 @@ package com.efeakif.intibak_control.enums;
 
 public enum AiModel {
     llama31("llama3.1", true), qwen257b("qwen2.5:7b", true), gemini36("gemini-3.6-flash", false),
-    qwen2514b("qwen2.5:14b", true);
+    geminiHelium("gemini-helium", false), qwen2514b("qwen2.5:14b", true);
 
     private final String modelName;
     private final boolean isLocal;

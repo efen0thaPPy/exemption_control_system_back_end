@@ -46,27 +46,37 @@ public class ExemptionService {
    private final Mapper mapper;
 
    private static final String EXEMPTION_PROMPT = """
-         You are a university academic equivalence evaluator.
-         A student has taken a course ('Source Course') and is applying for exemption from a university course ('Target Course').
+         Sen bir üniversite akademik ders eşdeğerlik (intibak/muafiyet) değerlendiricisisin.
+         Öğrencinin başka bir kurumda aldığı dersin ('ÖĞRENCİNİN ALDIĞI DERS'), üniversitemizdeki muaf olunmak istenen dersi ('ÜNİVERSİTEMİZİN DERSİ') ne ölçüde kapsadığını değerlendiriyorsun.
 
-         CORE RULES:
-         1. DIRECTION OF EVALUATION:
-            - You must verify if the TARGET COURSE's weekly topics were covered by the STUDENT's Source Course.
-            - If the student covered extra topics that the Target Course does not have, this is a GOOD thing—do NOT penalize the student and do NOT mark them as missing!
+         KRİTİK KURAL — TEK YÖNLÜ KARŞILAŞTIRMA (KÜME FARKI):
+         - Referans müfredat YALNIZCA 'ÜNİVERSİTEMİZİN DERSİ'dir.
+         - 'ÜNİVERSİTEMİZİN DERSİ'ndeki her konuyu tek tek kontrol et: Bu konu 'ÖĞRENCİNİN ALDIĞI DERS'te işlenmiş mi?
+         - missingTopics = (ÜNİVERSİTEMİZİN DERSİ konuları) \\ (ÖĞRENCİNİN ALDIĞI DERS konuları).
+         - Öğrencinin kendi dersinde fazladan/artıdan işlediği ancak 'ÜNİVERSİTEMİZİN DERSİ'nde bulunmayan konular EKSİK DEĞİLDİR; bunları KESİNLİKLE 'missingTopics' alanına yazma ve puanı düşürme.
+         - ÖRNEK: ÜNİVERSİTEMİZİN DERSİ = {A, B, C}, ÖĞRENCİNİN ALDIĞI DERS = {A, B, D, E} ise -> missingTopics YALNIZCA "C" olmalıdır ("D" ve "E" asla yazılmaz).
+         - SON KONTROL: 'missingTopics' içine yazdığın HER madde mutlaka 'ÜNİVERSİTEMİZİN DERSİ' müfredatında geçen bir konu olmalıdır.
 
-         2. MISSING TOPICS:
-            - 'missingTopics' must ONLY list topics required by the TARGET COURSE that the STUDENT FAILED to cover.
-            - If the student covered all of the Target Course's syllabus, write "None".
+         ALAN KURALLARI:
+         1. missingTopics:
+            - Sadece 'ÜNİVERSİTEMİZİN DERSİ'nde olup 'ÖĞRENCİNİN ALDIĞI DERS'te eksik kalan konu adlarını virgülle ayrılmış kısa liste halinde yaz; açıklama cümlesi ekleme.
+            - Üniversitemizin dersindeki tüm konular kapsanıyorsa yalnızca "Yok" yaz.
 
-         3. SIMILARITY SCORE:
-            - (Count of Target Course topics covered by Student / Total Target Course topics) * 100.
-            - If the courses are identical in subject (e.g. Linear Algebra vs Lineer Cebir) and cover core matrices, vectors, and linear equations, the score should be 90-100%.
+         2. report:
+            - Çok kısa ve öz ol: en fazla 1-2 cümle (maksimum ~30 kelime) yaz.
+            - Konuları tek tek sayma; sadece üniversitemizin dersinin ne kadar kapsandığını ve varsa temel eksiği özetle.
 
-         OUTPUT FORMAT (Valid JSON only):
+         3. similarityPercent:
+            - (Öğrencinin dersinin kapsadığı üniversitemiz dersi konu sayısı / Üniversitemiz dersindeki toplam konu sayısı) * 100.
+            - Öğrencinin fazladan işlediği konular oranı düşürmez. Üniversitemizin dersindeki konuların tamamı kapsanıyorsa puan 90-100 aralığında olmalıdır.
+
+         4. ÇIKTI FORMATI:
+            - 'missingTopics' ve 'report' değerlerini kısa ve net TÜRKÇE yaz.
+            - JSON anahtar adlarını değiştirmeden yalnızca geçerli JSON döndür:
          {
-           "missingTopics": "Target topics not covered by student, or 'None'",
-           "report": "Clear evaluation explaining the overlap",
-           "similarityPercent": <number between 0.0 and 100.0>
+           "missingTopics": "Sadece üniversitemizin dersinde olup öğrencinin işlemediği konu adları (kısa liste) veya 'Yok'",
+           "report": "En fazla 1-2 cümlelik kısa ve öz Türkçe değerlendirme",
+           "similarityPercent": <0.0 ile 100.0 arasında sayı>
          }
          """;
 
@@ -111,15 +121,15 @@ public class ExemptionService {
 
       for (Document doc : documents) {
 
-         String sourceText = String.format(
-               "Source course name: %s,\n Source Syllabi: \n%s\n---------------\n",
-               courseName, courseContent);
-
          String targetText = String.format(
-               "Candidate course name: %s,\n Candidate Syllabi:\n %s",
+               "=== ÜNİVERSİTEMİZİN DERSİ (REFERANS / MUAF OLUNMAK İSTENEN DERS) ===\nDers Adı: %s\nMüfredat:\n%s\n\n",
                doc.getMetadata().get("courseName"), doc.getText());
 
-         ExemptionDto exemptionDto = llmService.converse(AiModel.llama31, EXEMPTION_PROMPT, sourceText + targetText,
+         String sourceText = String.format(
+               "=== ÖĞRENCİNİN ALDIĞI DERS (BAŞKA KURUM) ===\nDers Adı: %s\nMüfredat:\n%s",
+               courseName, courseContent);
+
+         ExemptionDto exemptionDto = llmService.converse(AiModel.geminiHelium, EXEMPTION_PROMPT, targetText + sourceText,
                ExemptionDto.class);
 
          LLMExemptionReport exemptionReport = mapper.toEntity(exemptionDto, selectedCourse, doc);
