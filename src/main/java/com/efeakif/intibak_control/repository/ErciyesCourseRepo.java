@@ -4,13 +4,14 @@ import java.util.Collection;
 import java.util.List;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import com.efeakif.intibak_control.entity.ErciyesCourse;
 import com.efeakif.intibak_control.enums.CourseType;
 
-public interface ErciyesCourseRepo extends JpaRepository<ErciyesCourse, Long> {
+public interface ErciyesCourseRepo extends JpaRepository<ErciyesCourse, Long>, JpaSpecificationExecutor<ErciyesCourse> {
 
     @Query("select c from ErciyesCourse c where c.semesterNumber<=4 and c.academicYear=:academicYear")
     List<ErciyesCourse> findByAcademicYearFor4Semesters(String academicYear);

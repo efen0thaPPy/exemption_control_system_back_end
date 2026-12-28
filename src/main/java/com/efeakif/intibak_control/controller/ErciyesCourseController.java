@@ -33,12 +33,14 @@ public class ErciyesCourseController {
 
     @GetMapping("/courses")
     public ResponseEntity<List<ErciyesCourseResponseDto>> getCourses(
+            @RequestParam(required = false) String name,
             @RequestParam(required = false) String academicYear,
-            @RequestParam TransferType transferType,
+            @RequestParam(required = false) Double ects,
+            @RequestParam(required = false) TransferType transferType,
             @RequestParam(required = false) Boolean isGraduated,
             @RequestParam(required = false) Boolean isAssociated) {
-        List<ErciyesCourseResponseDto> erciyesCourses = erciyesCourseService.findByAcademicYear(transferType,
-                academicYear, isAssociated, isGraduated);
+        List<ErciyesCourseResponseDto> erciyesCourses = erciyesCourseService.findCourses(
+                name, academicYear, ects, transferType, isAssociated, isGraduated);
         return ResponseEntity.ok(erciyesCourses);
 
     }

@@ -2,6 +2,7 @@ package com.efeakif.intibak_control.service;
 
 import java.util.List;
 
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 
 import com.efeakif.intibak_control.dto.response.ErciyesCourseResponseDto;
@@ -11,6 +12,7 @@ import com.efeakif.intibak_control.enums.TransferType;
 import com.efeakif.intibak_control.exception.ResourceNotFoundException;
 import com.efeakif.intibak_control.mapping.Mapper;
 import com.efeakif.intibak_control.repository.ErciyesCourseRepo;
+import com.efeakif.intibak_control.specification.ErciyesCourseSpecification;
 
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
@@ -24,23 +26,40 @@ public class ErciyesCourseService {
 
     public List<ErciyesCourseResponseDto> findByAcademicYear(TransferType transferType, String academicYear,
             Boolean isAssociated, Boolean isGraduated) {
+        return findCourses(null, academicYear, null, transferType, isAssociated, isGraduated);
+    }
 
-        boolean isPreviousEd = transferType == TransferType.PREVIOUS_EDUCATION;
+    public List<ErciyesCourseResponseDto> findCourses(String name, String academicYear, Double ects,
+            TransferType transferType, Boolean isAssociated, Boolean isGraduated) {
 
-        boolean isFirst4Semesters = transferType == TransferType.VERTICAL_TRANSFER
-                || (isPreviousEd && Boolean.TRUE.equals(isAssociated));
+        String targetYear = academicYear;
+        Integer maxSemester = null;
+        CourseType courseType = null;
 
-        String targetYear = (academicYear == null || academicYear.isBlank()) ? erciyesRepo.findMaxAcademicYear()
-                : academicYear;
+        if (transferType != null) {
+            boolean isPreviousEd = transferType == TransferType.PREVIOUS_EDUCATION;
+            boolean isFirst4Semesters = transferType == TransferType.VERTICAL_TRANSFER
+                    || (isPreviousEd && Boolean.TRUE.equals(isAssociated));
 
-        List<ErciyesCourse> courses = isFirst4Semesters ? erciyesRepo.findByAcademicYearFor4Semesters(targetYear)
-                : erciyesRepo.findByAcademicYear(targetYear);
+            if (targetYear == null || targetYear.isBlank()) {
+                targetYear = erciyesRepo.findMaxAcademicYear();
+            }
+            if (isFirst4Semesters) {
+                maxSemester = 4;
+            }
+            if (isPreviousEd && Boolean.TRUE.equals(isGraduated)) {
+                courseType = CourseType.COMMON_MANDATORY;
+            }
+        }
 
-        if (isPreviousEd && Boolean.TRUE.equals(isGraduated))
-            courses = courses.stream().filter(e -> e.getCourseType() == CourseType.COMMON_MANDATORY).toList();
+        Specification<ErciyesCourse> spec = Specification
+                .where(ErciyesCourseSpecification.hasName(name))
+                .and(ErciyesCourseSpecification.hasAcademicYear(targetYear))
+                .and(ErciyesCourseSpecification.hasEcts(ects))
+                .and(ErciyesCourseSpecification.hasMaxSemester(maxSemester))
+                .and(ErciyesCourseSpecification.hasCourseType(courseType));
 
-        List<ErciyesCourseResponseDto> dtos = courses.stream().map(x -> mapper.toDto(x)).toList();
-        return dtos;
+        return erciyesRepo.findAll(spec).stream().map(mapper::toDto).toList();
     }
 
     public String findMaxAcademicYear() {
