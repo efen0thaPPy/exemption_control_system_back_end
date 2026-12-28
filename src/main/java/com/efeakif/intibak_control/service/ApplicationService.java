@@ -115,7 +115,12 @@ public class ApplicationService {
          if (!course.getGrade().isPassing()) {
             validateResponseDto.addError("you cant exempt a course that you failed" + course.getCourseName());
          }
-         if (course.getCoursePdf() == null || course.getCoursePdf().isEmpty()) {
+
+         ErciyesCourse erciyesCourse = erciyesRepo.findByCourseCodeandMaxAcademicYear(course.getTargetCourseCode());
+         boolean isCommonMandatory = erciyesCourse != null
+               && erciyesCourse.getCourseType() == CourseType.COMMON_MANDATORY;
+
+         if (!isCommonMandatory && (course.getCoursePdf() == null || course.getCoursePdf().isEmpty())) {
             if (!hasCombinedPdf) {
                validateResponseDto
                      .addError(String.format("Course code: %s doesnt have a coursefile", course.getCourseCode()));
@@ -132,20 +137,18 @@ public class ApplicationService {
          // it is actually the issuedYear
          int issuedYear = Integer.parseInt(splitByDashes[0]);
 
-         ErciyesCourse erciyesCourse = erciyesRepo.findByCourseCodeandMaxAcademicYear(course.getTargetCourseCode());
-
-         if (year - issuedYear > 5 && erciyesCourse.getCourseType() != CourseType.COMMON_MANDATORY
-               && transferType == TransferType.PREVIOUS_EDUCATION) {
-            validateResponseDto.addError((String.format(
-                  "The year difference between today and the year you passed the not-common-mandatory-course (%s) in is more than 5, you cannot exempt such courses.",
-                  course.getCourseName())));
-
-         }
-
          if (erciyesCourse == null) {
             validateResponseDto.addError(
                   String.format("Target course couldnt be found with the code %s", course.getTargetCourseCode()));
          } else {
+
+            if (year - issuedYear > 5 && erciyesCourse.getCourseType() != CourseType.COMMON_MANDATORY
+                  && transferType == TransferType.PREVIOUS_EDUCATION) {
+               validateResponseDto.addError((String.format(
+                     "The year difference between today and the year you passed the not-common-mandatory-course (%s) in is more than 5, you cannot exempt such courses.",
+                     course.getCourseName())));
+
+            }
 
             if (transferType == TransferType.PREVIOUS_EDUCATION
                   && Boolean.TRUE.equals(applicationRequestDto.getIsGraduated())
@@ -225,25 +228,32 @@ public class ApplicationService {
       List<SelectedCourse> selectedCourses = new ArrayList<>();
 
       String combinedPdfPath = null;
+      boolean hasCombinedPdf = applicationRequestDto.getCombinedCoursePdf() != null
+            && !applicationRequestDto.getCombinedCoursePdf().isEmpty();
 
       for (SelectedCourseRequestDto selectedCourseRequestDto : courses) {
 
-         MultipartFile coursePdf = selectedCourseRequestDto.getCoursePdf();
-         // a course's own pdf has priority over the combined one
-         boolean isCombinedPdf = coursePdf == null || coursePdf.isEmpty();
-         String coursePdfPath;
+         ErciyesCourse erciyesCourse = erciyesRepo
+               .findByCourseCodeandMaxAcademicYear(selectedCourseRequestDto.getTargetCourseCode());
+         boolean isCommonMandatory = erciyesCourse != null
+               && erciyesCourse.getCourseType() == CourseType.COMMON_MANDATORY;
 
-         if (isCombinedPdf) {
+         MultipartFile coursePdf = selectedCourseRequestDto.getCoursePdf();
+         boolean hasOwnPdf = coursePdf != null && !coursePdf.isEmpty();
+         // a course's own pdf has priority over the combined one; common mandatory courses don't require a pdf
+         boolean isCombinedPdf = false;
+         String coursePdfPath = null;
+
+         if (hasOwnPdf) {
+            String suffix = selectedCourseRequestDto.getCourseName().replaceAll("[^a-zA-Z0-9.-]", "_");
+            coursePdfPath = fileStorageService.saveFile(coursePdf, trackingCode, suffix);
+         } else if (!isCommonMandatory && hasCombinedPdf) {
             if (combinedPdfPath == null)
                combinedPdfPath = fileStorageService.saveFile(applicationRequestDto.getCombinedCoursePdf(),
                      trackingCode, "combined_course_contents");
 
             coursePdfPath = combinedPdfPath;
-
-         } else {
-            String suffix = selectedCourseRequestDto.getCourseName().replaceAll("[^a-zA-Z0-9.-]", "_");
-
-            coursePdfPath = fileStorageService.saveFile(coursePdf, trackingCode, suffix);
+            isCombinedPdf = true;
          }
 
          SelectedCourse selectedCourse = applicationMapper.toSelectedCourseEntity(selectedCourseRequestDto,
@@ -486,8 +496,22 @@ public class ApplicationService {
       ensureNotNull(application, trackingCode);
       ensureNotConcluded(application);
 
-      String pdfPath = fileStorageService.saveFile(coursePdfFile, trackingCode,
-            selectedCourseRequestDto.getCourseCode().replaceAll("[^a-zA-Z0-9.-]", "_"));
+      ErciyesCourse targetCourse = null;
+      if (selectedCourseRequestDto.getTargetCourseCode() != null
+            && !selectedCourseRequestDto.getTargetCourseCode().isBlank()) {
+         targetCourse = erciyesRepo.findByAcademicYearAndCourseCode(application.getAcademicYear(),
+               selectedCourseRequestDto.getTargetCourseCode());
+      }
+      boolean isCommonMandatory = selectedCourseRequestDto.getCourseType() == CourseType.COMMON_MANDATORY
+            || (targetCourse != null && targetCourse.getCourseType() == CourseType.COMMON_MANDATORY);
+
+      String pdfPath = null;
+      if (coursePdfFile != null && !coursePdfFile.isEmpty()) {
+         pdfPath = fileStorageService.saveFile(coursePdfFile, trackingCode,
+               selectedCourseRequestDto.getCourseCode().replaceAll("[^a-zA-Z0-9.-]", "_"));
+      } else if (!isCommonMandatory) {
+         throw new IllegalArgumentException("Course content PDF is required for non-common-mandatory courses");
+      }
 
       SelectedCourse selectedCourse = applicationMapper.toSelectedCourseEntity(selectedCourseRequestDto, pdfPath,
             false);

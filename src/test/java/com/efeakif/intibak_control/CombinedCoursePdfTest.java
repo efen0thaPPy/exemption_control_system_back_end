@@ -185,6 +185,117 @@ class CombinedCoursePdfTest {
         assertThrows(ResourceNotFoundException.class, () -> exemptionService.exemptCourse("APP-1", 1));
     }
 
+    @Test
+    void commonMandatoryTargetCourseDoesNotRequirePdf() throws Exception {
+        ErciyesCourse commonCourse = new ErciyesCourse();
+        commonCourse.setCourseCode("TD 101");
+        commonCourse.setCourseName("TÜRK DİLİ I");
+        commonCourse.setCourseType(CourseType.COMMON_MANDATORY);
+        commonCourse.setEcts(2.0);
+        commonCourse.setSemesterNumber(1);
+
+        when(erciyesRepo.findByCourseCodeandMaxAcademicYear("TD 101")).thenReturn(commonCourse);
+
+        MockMultipartFile commonOnlyRequest = new MockMultipartFile("applicationRequestDto", "", "application/json", """
+                {"transcriptRequestDto": {"firstName": "Test", "lastName": "Student", "university": "Test University"},
+                 "transferType": "LATERAL_TRANSFER",
+                 "courses": [
+                   {"courseCode": "TURK 101", "courseName": "Türk Dili I", "semester": "2024-2025 Güz Dönemi",
+                    "ects": 2, "grade": "AA", "targetCourseCode": "TD 101"}]}
+                """.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+
+        mockMvc.perform(multipart("/api/applications/validations").file(commonOnlyRequest).file(transcript()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.valid").value(true))
+                .andExpect(jsonPath("$.errors").isEmpty());
+
+        mockMvc.perform(multipart("/api/applications/submissions").file(commonOnlyRequest).file(transcript()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.trackingCode").exists());
+
+        List<SelectedCourse> courses = savedCourses();
+        assertEquals(1, courses.size());
+        assertNull(courses.get(0).getCoursePdfPath());
+        assertFalse(courses.get(0).getIsCombinedPdf());
+    }
+
+    @Test
+    void mixedApplicationSkipsCombinedPdfCheckForCommonMandatoryCourse() throws Exception {
+        ErciyesCourse commonCourse = new ErciyesCourse();
+        commonCourse.setCourseCode("TD 101");
+        commonCourse.setCourseName("TÜRK DİLİ I");
+        commonCourse.setCourseType(CourseType.COMMON_MANDATORY);
+        commonCourse.setEcts(2.0);
+        commonCourse.setSemesterNumber(1);
+
+        when(erciyesRepo.findByCourseCodeandMaxAcademicYear("TD 101")).thenReturn(commonCourse);
+
+        MockMultipartFile mixedRequest = new MockMultipartFile("applicationRequestDto", "", "application/json", """
+                {"transcriptRequestDto": {"firstName": "Test", "lastName": "Student", "university": "Test University"},
+                 "transferType": "LATERAL_TRANSFER",
+                 "courses": [
+                   {"courseCode": "CSE 102", "courseName": "Programming", "semester": "2024-2025 Güz Dönemi",
+                    "ects": 5, "grade": "AA", "targetCourseCode": "BZ 111"},
+                   {"courseCode": "TURK 101", "courseName": "Türk Dili I", "semester": "2024-2025 Güz Dönemi",
+                    "ects": 2, "grade": "AA", "targetCourseCode": "TD 101"}]}
+                """.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+
+        MockMultipartFile combinedOnlyCse = combined("CSE 102 Programming",
+                "Variables, conditions, loops and functions");
+
+        mockMvc.perform(multipart("/api/applications/validations").file(mixedRequest).file(transcript())
+                .file(combinedOnlyCse))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.valid").value(true));
+
+        mockMvc.perform(multipart("/api/applications/submissions").file(mixedRequest).file(transcript())
+                .file(combinedOnlyCse))
+                .andExpect(status().isOk());
+
+        List<SelectedCourse> courses = savedCourses();
+        assertEquals("combined_course_contents.pdf", courses.get(0).getCoursePdfPath());
+        assertTrue(courses.get(0).getIsCombinedPdf());
+        assertNull(courses.get(1).getCoursePdfPath());
+        assertFalse(courses.get(1).getIsCombinedPdf());
+    }
+
+    @Test
+    void addCourseAllowsMissingPdfOnlyForCommonMandatoryTargetCourse() throws Exception {
+        Application existingApp = new Application();
+        existingApp.setTrackingCode("APP-1");
+        existingApp.setAcademicYear("2025-2026");
+        existingApp.setSelectedCourses(new java.util.ArrayList<>());
+        when(applicationRepo.findByTrackingCode("APP-1")).thenReturn(existingApp);
+
+        ErciyesCourse commonCourse = new ErciyesCourse();
+        commonCourse.setCourseCode("TD 101");
+        commonCourse.setCourseType(CourseType.COMMON_MANDATORY);
+        when(erciyesRepo.findByAcademicYearAndCourseCode("2025-2026", "TD 101")).thenReturn(commonCourse);
+
+        ErciyesCourse mandatoryCourse = new ErciyesCourse();
+        mandatoryCourse.setCourseCode("BZ 111");
+        mandatoryCourse.setCourseType(CourseType.MANDATORY);
+        when(erciyesRepo.findByAcademicYearAndCourseCode("2025-2026", "BZ 111")).thenReturn(mandatoryCourse);
+
+        MockMultipartFile commonDto = new MockMultipartFile("selectedCourseRequestDto", "", "application/json", """
+                {"courseCode": "TURK 101", "courseName": "Türk Dili I", "semester": "2024-2025 Güz Dönemi",
+                 "ects": 2, "grade": "AA", "targetCourseCode": "TD 101"}
+                """.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+
+        mockMvc.perform(multipart("/api/applications/APP-1/courses").file(commonDto))
+                .andExpect(status().isCreated());
+        assertEquals(1, existingApp.getSelectedCourses().size());
+        assertNull(existingApp.getSelectedCourses().get(0).getCoursePdfPath());
+
+        MockMultipartFile mandatoryDto = new MockMultipartFile("selectedCourseRequestDto", "", "application/json", """
+                {"courseCode": "CSE 102", "courseName": "Programming", "semester": "2024-2025 Güz Dönemi",
+                 "ects": 5, "grade": "AA", "targetCourseCode": "BZ 111"}
+                """.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+
+        mockMvc.perform(multipart("/api/applications/APP-1/courses").file(mandatoryDto))
+                .andExpect(status().isBadRequest());
+    }
+
     private List<SelectedCourse> savedCourses() {
         ArgumentCaptor<Application> application = ArgumentCaptor.forClass(Application.class);
         verify(applicationRepo).save(application.capture());

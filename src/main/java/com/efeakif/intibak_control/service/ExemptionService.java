@@ -17,6 +17,7 @@ import com.efeakif.intibak_control.entity.LLMExemptionReport;
 import com.efeakif.intibak_control.entity.SelectedCourse;
 import com.efeakif.intibak_control.entity.Student;
 import com.efeakif.intibak_control.enums.AiModel;
+import com.efeakif.intibak_control.enums.CourseType;
 import com.efeakif.intibak_control.exception.ResourceNotFoundException;
 import com.efeakif.intibak_control.exception.StaleAcademicYearException;
 import com.efeakif.intibak_control.mapping.Mapper;
@@ -84,8 +85,6 @@ public class ExemptionService {
    public List<ExemptionResponseDto> exemptCourse(String trackingCode, long courseId)
          throws IOException {
 
-      exemptionRepo.deleteBySelectedCourse_Id(courseId);
-
       List<ExemptionResponseDto> responseDtos = new ArrayList<>();
 
       Application application = applicationService.findByTrackingCode(trackingCode);
@@ -96,6 +95,16 @@ public class ExemptionService {
       StudentCourseDto studentCourseDto = applicationService.getStudentCourse(trackingCode, courseId);
 
       SelectedCourse selectedCourse = studentCourseDto.selectedCourse();
+
+      if (isCommonMandatoryCourse(selectedCourse, application.getAcademicYear())) {
+         throw new IllegalArgumentException("AI exemption evaluation cannot be run for common mandatory courses");
+      }
+
+      if (selectedCourse.getCoursePdfPath() == null || selectedCourse.getCoursePdfPath().isBlank()) {
+         throw new ResourceNotFoundException("Course content PDF was not uploaded for this course");
+      }
+
+      exemptionRepo.deleteBySelectedCourse_Id(courseId);
 
       Resource pdf = fileStorageService.loadFile(selectedCourse.getCoursePdfPath());
 
@@ -148,6 +157,21 @@ public class ExemptionService {
       List<LLMExemptionReport> exemptionReports = exemptionRepo.findSelectedCourseByCourseId(courseId);
 
       return exemptionReports.stream().map(x -> mapper.toDto(x)).toList();
+   }
+
+   private boolean isCommonMandatoryCourse(SelectedCourse selectedCourse, String academicYear) {
+      if (selectedCourse.getCourseType() == CourseType.COMMON_MANDATORY) {
+         return true;
+      }
+
+      if (selectedCourse.getCourseExemptionReport() != null) {
+         String targetCourseCode = selectedCourse.getCourseExemptionReport().getTargetCourseCode();
+         if (targetCourseCode != null && !targetCourseCode.isBlank()) {
+            return erciyesCourseService.findCourseType(academicYear, targetCourseCode) == CourseType.COMMON_MANDATORY;
+         }
+      }
+
+      return false;
    }
 
 }

@@ -197,7 +197,7 @@ public class ApplicationController {
     public ResponseEntity<SelectedCourseResponse> addCourse(
 
             @RequestPart SelectedCourseRequestDto selectedCourseRequestDto,
-            @RequestParam MultipartFile multipartFile,
+            @RequestParam(required = false) MultipartFile multipartFile,
             @PathVariable String trackingCode) {
 
         SelectedCourseResponse selectedCourseResponse = applicationService.addCourse(trackingCode,
