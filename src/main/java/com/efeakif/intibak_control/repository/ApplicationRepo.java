@@ -20,10 +20,6 @@ public interface ApplicationRepo extends JpaRepository<Application, Long> {
         @Query("select a.transcriptPdfPath from Application a where a.trackingCode=:trackingCode")
         String findTranscriptPdfPathByTrackingCode(@Param("trackingCode") String trackingCode);
 
-        @Query("select sc.coursePdfPath from Application a join a.selectedCourses sc where a.trackingCode=:trackingCode and sc.id=:courseId")
-        String findCourseContentPdfByTrackingCodeAndCourseId(@Param("courseId") long courseId,
-                        @Param("trackingCode") String trackingCode);
-
         @Query("select sc from Application a join a.selectedCourses sc where a.trackingCode=:trackingCode and sc.id=:courseId")
         SelectedCourse findSelectedCourseByTrackingCodeAndCourseId(@Param("trackingCode") String trackingCode,
                         @Param("courseId") long courseId);

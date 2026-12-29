@@ -10,7 +10,6 @@ public class ValidateResponseDto {
 
     private List<String> errors = new ArrayList<>();
     private List<String> warnings = new ArrayList<>();
-    // codes of the courses that couldn't be found in the combined course pdf
     private List<String> coursesWithoutContent = new ArrayList<>();
     private boolean valid = true;
 
