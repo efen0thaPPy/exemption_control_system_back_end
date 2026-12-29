@@ -30,7 +30,6 @@ public class ApplicationRequestDto {
 
     private Boolean isAssociated;
 
-    // optional, a single pdf that has the contents of all courses
     @JsonIgnore
     private MultipartFile combinedCoursePdf;
 

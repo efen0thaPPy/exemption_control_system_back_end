@@ -121,6 +121,83 @@ class CourseContentSplitterServiceTest {
     }
 
     @Test
+    void tableOfContentsDoesNotReturnTheWholePdf() {
+        for (String heading : new String[] { "%2$s (%1$s)", "%2$s - %1$s", "%2$s",
+                "Dersin Adı Kodu Yarıyıl T U AKTS\n%2$s %1$s 1 3 0 5" }) {
+            String text = """
+                    İÇİNDEKİLER
+                    BIL 101 Programlamaya Giriş ........................................ 2
+                    MAT 101 Matematik I ........................................ 3
+                    KIM 101 Genel Kimya ........................................ 4
+                    """ + catalog(heading);
+
+            assertSections(text);
+        }
+    }
+
+    @Test
+    void findsHeadingsThatStartWithTheName() {
+        for (String heading : new String[] { "%2$s (%1$s)", "%2$s - %1$s",
+                "Dersin Adı Kodu Yarıyıl T U AKTS\n%2$s %1$s 1 3 0 5" })
+            assertSections(catalog(heading));
+    }
+
+    @Test
+    void labeledCodeInAnotherFormatEndsTheSection() {
+        String text = """
+                Ders Kodu: BIL 101
+                1. Hafta Değişkenler, koşullar, döngüler ve fonksiyonlar
+                Ders Kodu: 10305 10063
+                1. Hafta Kinematik, dinamik ve enerji
+                """;
+
+        assertFalse(splitter.findCourseContent(text, "BIL 101", "Programlamaya Giriş").orElseThrow()
+                .contains("Kinematik"));
+    }
+
+    @Test
+    void workloadTableDoesNotEndTheSection() {
+        String text = """
+                BMI2123 Data Structures 4,00 0,00 0,00 4,00 4,00
+                1.Hafta Diziler, bağlı listeler, yığınlar ve kuyruklar
+                Aktiviteler Sayı Süresi(Saat) Toplam İş Yükü
+                Ödev 14 2,00 28,00
+                Final 10 2,00 20,00
+                Program Öğrenme Çıktısı İlişkisi
+                BMI1222 Object Oriented Programming 3,00 2,00 0,00 4,00 4,00
+                1.Hafta Sınıflar, nesneler ve kalıtım
+                """;
+
+        String content = splitter.findCourseContent(text, "BMI2123", "Data Structures").orElseThrow();
+        assertTrue(content.contains("Program Öğrenme Çıktısı"));
+        assertFalse(content.contains("kalıtım"));
+    }
+    private String catalog(String heading) {
+        return String.format(heading, "BIL 101", "Programlamaya Giriş")
+                + "\n1. Hafta Değişkenler, koşullar ve döngüler\nKarakter Kodlama UTF-16\nCalculus, MIT 2009\n"
+                + "Ön Koşul: MAT 102\n2. Hafta Diziler\n"
+                + String.format(heading, "MAT 101", "Matematik I") + "\n1. Hafta Limit, süreklilik, türev ve integral\n"
+                + String.format(heading, "KIM 101", "Genel Kimya") + "\n1. Hafta Atom, periyodik tablo ve bağlar\n";
+    }
+
+    private void assertSections(String text) {
+        String programming = splitter.findCourseContent(text, "BIL 101", "Programlamaya Giriş").orElseThrow();
+        assertTrue(programming.contains("Değişkenler"));
+        assertTrue(programming.contains("Diziler"));
+        assertFalse(programming.contains("Limit"));
+        assertFalse(programming.contains("Atom"));
+
+        String math = splitter.findCourseContent(text, "MAT 101", "Matematik I").orElseThrow();
+        assertTrue(math.contains("Limit"));
+        assertFalse(math.contains("Değişkenler"));
+        assertFalse(math.contains("Atom"));
+
+        String chemistry = splitter.findCourseContent(text, "KIM 101", "Genel Kimya").orElseThrow();
+        assertTrue(chemistry.contains("Atom"));
+        assertFalse(chemistry.contains("Değişkenler"));
+        assertFalse(chemistry.contains("Limit"));
+    }
+    @Test
     void returnsEmptyWhenTheCourseHasNoContent() {
         assertTrue(splitter.findCourseContent(CATALOG, "HIST 101", "History").isEmpty());
         assertTrue(splitter.findCourseContent("CSE 102 Introduction to Programming 3 0 5\nMATH 101 Calculus I 4 0 6",

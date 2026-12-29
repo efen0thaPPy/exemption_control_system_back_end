@@ -54,6 +54,7 @@ import com.efeakif.intibak_control.repository.ApplicationRepo;
 import com.efeakif.intibak_control.repository.ErciyesCourseRepo;
 import com.efeakif.intibak_control.service.ai.LLMService;
 import com.efeakif.intibak_control.service.document.CourseContentSplitterService;
+import com.efeakif.intibak_control.service.document.CoursePdfSplitterService;
 import com.efeakif.intibak_control.service.document.FileStorageService;
 import com.efeakif.intibak_control.service.document.PdfExtractionService;
 
@@ -71,6 +72,7 @@ public class ApplicationService {
    private final ApplicationMapper applicationMapper;
    private final PdfExtractionService pdfExtractionService;
    private final CourseContentSplitterService courseContentSplitterService;
+   private final CoursePdfSplitterService coursePdfSplitterService;
 
    public void ensureNotConcluded(Application application) {
       if (application.getApplicationStatus() == ApplicationStatus.CONCLUDED)
@@ -308,12 +310,19 @@ public class ApplicationService {
 
    public Resource findCourseContentUrl(long courseId, String trackingCode) {
 
-      String path = applicationRepo.findCourseContentPdfByTrackingCodeAndCourseId(courseId, trackingCode);
+      SelectedCourse selectedCourse = getCourseEntity(trackingCode, courseId);
 
-      if (path == null || path.isBlank())
+      if (selectedCourse == null || selectedCourse.getCoursePdfPath() == null
+            || selectedCourse.getCoursePdfPath().isBlank())
          throw new ResourceNotFoundException("url doesnt exist");
 
-      return fileStorageService.loadFile(path);
+      Resource pdf = fileStorageService.loadFile(selectedCourse.getCoursePdfPath());
+
+      if (!Boolean.TRUE.equals(selectedCourse.getIsCombinedPdf()))
+         return pdf;
+
+      return coursePdfSplitterService
+            .splitCoursePdf(pdf, selectedCourse.getCourseCode(), selectedCourse.getCourseName()).orElse(pdf);
 
    }
 

@@ -3,6 +3,7 @@ package com.efeakif.intibak_control;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -45,6 +46,7 @@ import com.efeakif.intibak_control.service.ExemptionService;
 import com.efeakif.intibak_control.service.ai.LLMService;
 import com.efeakif.intibak_control.service.ai.VectorStoreService;
 import com.efeakif.intibak_control.service.document.CourseContentSplitterService;
+import com.efeakif.intibak_control.service.document.CoursePdfSplitterService;
 import com.efeakif.intibak_control.service.document.FileStorageService;
 import com.efeakif.intibak_control.service.document.PdfExtractionService;
 
@@ -63,7 +65,7 @@ class CombinedCoursePdfTest {
     void setUp() {
         ApplicationService applicationService = new ApplicationService(erciyesCourseService, new Mapper(),
                 fileStorageService, applicationRepo, erciyesRepo, Mappers.getMapper(ApplicationMapper.class),
-                pdfExtractionService, splitter);
+                pdfExtractionService, splitter, new CoursePdfSplitterService(splitter));
 
         mockMvc = MockMvcBuilders.standaloneSetup(new ApplicationController(applicationService))
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
@@ -183,6 +185,42 @@ class CombinedCoursePdfTest {
         course.setCourseCode("PHY 101");
         course.setCourseName("Physics");
         assertThrows(ResourceNotFoundException.class, () -> exemptionService.exemptCourse("APP-1", 1));
+    }
+
+    @Test
+    void onlyThePagesOfTheCourseAreShown() throws Exception {
+        SelectedCourse course = new SelectedCourse();
+        course.setCourseCode("MATH 101");
+        course.setCourseName("Calculus");
+        course.setCoursePdfPath("combined.pdf");
+        course.setIsCombinedPdf(true);
+
+        byte[] combined = pages(new String[] { "CSE 102 Programming", "Variables, conditions, loops and functions" },
+                new String[] { "MATH 101 Calculus", "Limits, continuity, derivatives and integrals" });
+
+        when(applicationRepo.findSelectedCourseByTrackingCodeAndCourseId("APP-1", 1)).thenReturn(course);
+        when(fileStorageService.loadFile("combined.pdf")).thenReturn(new ByteArrayResource(combined));
+
+        String shown = shownText();
+        assertTrue(shown.contains("Limits"));
+        assertFalse(shown.contains("Variables"));
+
+        course.setCourseCode("PHY 101");
+        course.setCourseName("Physics");
+        assertTrue(shownText().contains("Variables"));
+
+        course.setCourseCode("MATH 101");
+        course.setIsCombinedPdf(false);
+        assertTrue(shownText().contains("Variables"));
+
+        course.setCoursePdfPath(null);
+        mockMvc.perform(get("/api/applications/APP-1/pdfs/course-contents/1")).andExpect(status().isNotFound());
+    }
+
+    private String shownText() throws Exception {
+        byte[] shown = mockMvc.perform(get("/api/applications/APP-1/pdfs/course-contents/1"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        return pdfExtractionService.extractRawTextFromResource(new ByteArrayResource(shown));
     }
 
     @Test
@@ -323,19 +361,25 @@ class CombinedCoursePdfTest {
     }
 
     private byte[] pdf(String... lines) throws Exception {
+        return pages(lines);
+    }
+
+    static byte[] pages(String[]... pages) throws Exception {
         try (PDDocument document = new PDDocument(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            PDPage page = new PDPage();
-            document.addPage(page);
-            try (PDPageContentStream content = new PDPageContentStream(document, page)) {
-                content.beginText();
-                content.setFont(new PDType1Font(Standard14Fonts.FontName.HELVETICA), 12);
-                content.setLeading(18);
-                content.newLineAtOffset(50, 700);
-                for (String line : lines) {
-                    content.showText(line);
-                    content.newLine();
+            for (String[] lines : pages) {
+                PDPage page = new PDPage();
+                document.addPage(page);
+                try (PDPageContentStream content = new PDPageContentStream(document, page)) {
+                    content.beginText();
+                    content.setFont(new PDType1Font(Standard14Fonts.FontName.HELVETICA), 12);
+                    content.setLeading(18);
+                    content.newLineAtOffset(50, 700);
+                    for (String line : lines) {
+                        content.showText(line);
+                        content.newLine();
+                    }
+                    content.endText();
                 }
-                content.endText();
             }
             document.save(out);
             return out.toByteArray();
